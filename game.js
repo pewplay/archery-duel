@@ -306,8 +306,35 @@
     };
   }
   function broadcast() { if (room) room.replaceState(snapshot()); }
+  // Firebase RTDB drops null and empty arrays/objects and stores arrays as
+  // numeric-keyed objects: normalize everything received in relay.
+  function asArray(v) {
+    var out = [];
+    if (Array.isArray(v)) return v.slice();
+    if (v && typeof v === 'object') {
+      Object.keys(v).forEach(function (k) {
+        if (/^\d+$/.test(k)) out[+k] = v[k];
+      });
+    }
+    return out;
+  }
+  function normalizeSnapshot(snap) {
+    snap.scores = asArray(snap.scores);
+    snap.shots = asArray(snap.shots);
+    snap.hitIds = asArray(snap.hitIds);
+    if (snap.scores[0] == null) snap.scores[0] = 0;
+    if (snap.scores[1] == null) snap.scores[1] = 0;
+    if (snap.shots[0] == null) snap.shots[0] = 0;
+    if (snap.shots[1] == null) snap.shots[1] = 0;
+    if (snap.lastShot === undefined) snap.lastShot = null;
+    if (snap.lastShot) snap.lastShot.hits = asArray(snap.lastShot.hits);
+    if (snap.over === undefined) snap.over = false;
+    if (snap.winner === undefined) snap.winner = -1;
+    return snap;
+  }
   function applySnapshot(snap, afterAnim) {
     if (!snap || snap.seq <= appliedSeq) return;
+    snap = normalizeSnapshot(snap);
     if (room && room.isHost) { appliedSeq = snap.seq; return; }  // host is authoritative: ignore own echoes
     // A rival shot we have not seen: animate it from the current (pre-shot) field first.
     if (!afterAnim && snap.lastShot && snap.lastShot.id > animatedShotId && snap.lastShot.player !== mySlot && !anim) {
