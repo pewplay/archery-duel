@@ -1,923 +1,812 @@
-(() => {
-  // src/utils/helpers.ts
-  var $ = (selector) => document.querySelector(selector);
-  var $$ = (selector) => [...document.querySelectorAll(selector)];
-  var $on = (target, type, callback, options) => target == null ? void 0 : target.addEventListener(type, callback, options);
-  var setHtml = (element, html) => {
-    if (element) {
-      element.innerHTML = html;
-    }
-  };
-  var addStyle = (target, styles) => {
-    if (target) {
-      for (const style in styles) {
-        target.style.setProperty(style, styles[style]);
-      }
-    }
-  };
-  var hasClass = (target, className) => !!target && target.classList.contains(className);
-  var classList = (target, className, type = "add") => {
-    if (target) {
-      className.split(" ").forEach((classText) => {
-        target.classList[type](classText);
-      });
-    }
-  };
-  var randomNumber = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+'use strict';
+/* Archery Duel by PewPlay — original turn-based archery game.
+   Two archers take turns shooting at a shared formation of targets.
+   Modes: vs Computer, 2 players on one device, Online (common lobby).
+   Online is turn-based: the host resolves every shot with the same fixed-step
+   simulation used for the local animation and broadcasts the resulting state,
+   so both screens always agree. No realtime netcode is needed. */
+(function () {
+  var GAME_ID = 'archery-duel';
+  var W = 960, H = 540, GROUND = 472, CX = 480, CY = 258;
+  var TARGET_SCORE = 30, ARROWS_PER_ROUND = 3;
+  var BOW_X = [150, 810], BOW_Y = 374, FEET_X = [104, 856];
+  var GRAVITY = 540;
 
-  // src/utils/constants.ts
-  var BASE_WIDTH = 412;
-  var BASE_HEIGHT = 732;
-  var ROOT = "root";
-  var CONTAINER = "container";
-  var COLORS = ["#de8f6f", "#3c7cab"];
-  var STORAGE_PREFIX = "archery-duel:";
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var startEl = document.getElementById('start');
+  var overlayEl = document.getElementById('overlay');
+  var hudEl = document.getElementById('hud');
+  var hintEl = document.getElementById('hint');
+  var hudScore = document.getElementById('hud-score');
+  var hudTurn = document.getElementById('hud-turn');
+  var hudWind = document.getElementById('hud-wind');
+  var recordEl = document.getElementById('record');
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // src/utils/storage.ts
-  var getValueFromCache = (key, initial) => {
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(GAME_ID + ':' + k); localStorage.setItem(GAME_ID + ':' + k, v); } catch (e) { return null; } }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  /* ---------- sound (generated, no files) ---------- */
+  var audio = null, muted = store('muted') === '1';
+  function beep(freq, dur, type, vol, slideTo) {
+    if (muted) return;
     try {
-      const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
-      return raw ? JSON.parse(raw) : initial;
-    } catch (_) {
-      return initial;
-    }
-  };
-  var savePropierties = (key, value) => {
-    try {
-      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-    } catch (_) {
-    }
-  };
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol || 0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* no audio */ }
+  }
+  var sShoot = function () { beep(620, 0.22, 'triangle', 0.07, 180); };
+  var sHit = function (gold) { beep(gold ? 1180 : 340, gold ? 0.28 : 0.14, gold ? 'sine' : 'square', 0.09, gold ? 1560 : 220); };
+  var sClick = function () { beep(520, 0.06, 'triangle', 0.06); };
+  var sWin = function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { beep(f, 0.3, 'triangle', 0.1); }, i * 130); }); };
 
-  // src/utils/sounds.ts
-  var zzfxX = null;
-  var zzfxV = 0.3;
-  var zzfx = (p = 1, k = 0.05, b = 220, e = 0, r = 0, t = 0.1, q = 0, D = 1, u = 0, y = 0, v = 0, z = 0, l = 0, E = 0, A = 0, F = 0, c = 0, w = 1, m = 0, B = 0, M = Math, R = 44100, d = 2 * M.PI, G = u *= 500 * d / R / R, C = b *= (1 - k + 2 * k * M.random(k = [])) * d / R, g = 0, H = 0, a = 0, n = 1, I = 0, J = 0, f = 0, x, h) => {
-    e = R * e + 9;
-    m *= R;
-    r *= R;
-    t *= R;
-    c *= R;
-    y *= 500 * d / R ** 3;
-    A *= d / R;
-    v *= d / R;
-    z *= R;
-    l = R * l | 0;
-    for (h = e + m + r + t + c | 0; a < h; k[a++] = f)
-      ++J % (100 * F | 0) || (f = q ? 1 < q ? 2 < q ? 3 < q ? M.sin((g % d) ** 3) : M.max(M.min(M.tan(g), 1), -1) : 1 - (2 * g / d % 2 + 2) % 2 : 1 - 4 * M.abs(M.round(g / d) - g / d) : M.sin(g), f = (l ? 1 - B + B * M.sin(d * a / l) : 1) * (0 < f ? 1 : -1) * M.abs(f) ** D * zzfxV * p * (a < e ? a / e : a < e + m ? 1 - (a - e) / m * (1 - w) : a < e + m + r ? w : a < h - c ? (h - a - c) / t * w : 0), f = c ? f / 2 + (c > a ? 0 : (a < h - c ? 1 : (h - a) / c) * k[a - c | 0] / 2) : f), x = (b += u += y) * M.cos(A * H++), g += x - x * E * (1 - 1e9 * (M.sin(a) + 1) % 2), n && ++n > z && (b += v, C += v, n = 0), !l || ++I % l || (b = C, u = G, n || (n = 1));
-    p = zzfxX.createBuffer(1, h, R);
-    p.getChannelData(0).set(k);
-    b = zzfxX.createBufferSource();
-    b.buffer = p;
-    b.connect(zzfxX.destination);
-    b.start();
-    return b;
+  /* ---------- palettes ---------- */
+  var PAL = {
+    light: { sky1: '#bfe3f2', sky2: '#eef7ee', hill: '#9fd0ae', hill2: '#7dbb92', ground: '#58a06b', ground2: '#47885a', line: 'rgba(255,255,255,.55)', ink: '#1c2b33', cream: '#fff8ea', ring: '#6a4af0', gold: '#f2c14e', gold2: '#d99a26', p: ['#0f766e', '#d9482f'], pSoft: ['#99ddd5', '#ffc3b3'], skin: ['#f2c49b', '#c98a5e'], wood: '#7a4a2b', banner: 'rgba(22,22,34,.82)' },
+    dark: { sky1: '#171233', sky2: '#2b1d5e', hill: '#233d4d', hill2: '#1b3140', ground: '#1d5c4d', ground2: '#174a3e', line: 'rgba(255,255,255,.28)', ink: '#f2f2f7', cream: '#f4ecdf', ring: '#a78bfa', gold: '#f2c14e', gold2: '#d99a26', p: ['#2ea8a0', '#ff6b5e'], pSoft: ['#bfeeea', '#ffd2cb'], skin: ['#f2c49b', '#c98a5e'], wood: '#a06a3f', banner: 'rgba(10,10,20,.85)' }
   };
-  var soundsEnabled = getValueFromCache("sound", "yes") === "yes";
-  var SOUNDS = {
-    gameOver: [, , 20, 0.04, , 0.6, , 1.31, , , -990, 0.06, 0.17, , , 0.04, 0.07],
-    shot: [, , 150, 0.05, , 0.05, , 1.3, , , , , , 3],
-    counter: [, 0.1, 75, 0.03, 0.08, 0.17, 1, 1.88, 7.83, , , , , 0.4],
-    click: [, , 537, 0.02, 0.02, 0.22, 1, 1.59, -6.98, 4.97],
-    target: [
-      1.03,
-      ,
-      754,
-      0.03,
-      0.02,
-      0.09,
-      ,
-      1.58,
-      36.1,
-      -14,
-      ,
-      0.01,
-      -0.01,
-      0.7,
-      ,
-      ,
-      ,
-      0.44,
-      0.03
-    ]
-  };
-  var getContext = () => {
-    if (!zzfxX) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) {
-        return null;
-      }
-      zzfxX = new Ctx();
-    }
-    if (zzfxX.state === "suspended") {
-      zzfxX.resume().catch(() => {
-      });
-    }
-    return zzfxX;
-  };
-  var PlaySound = (type) => {
-    if (soundsEnabled && !document.hidden) {
-      try {
-        if (getContext()) {
-          zzfx(...SOUNDS[type]);
-        }
-      } catch (_) {
-      }
-    }
-  };
-  var isSoundsEnabled = () => soundsEnabled;
-  var ICON_ON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></svg>`;
-  var ICON_OFF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zM19 12c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>`;
-  var soundIcon = () => soundsEnabled ? ICON_ON : ICON_OFF;
-  var toogleSounds = (element) => {
-    soundsEnabled = !soundsEnabled;
-    savePropierties("sound", soundsEnabled ? "yes" : "no");
-    element.innerHTML = soundIcon();
-    element.setAttribute("aria-label", soundsEnabled ? "Mute sounds" : "Unmute sounds");
-  };
+  var theme = (window.PewPlayTheme && PewPlayTheme.get()) || 'dark';
+  window.addEventListener('pewplay-theme', function (e) { theme = e.detail || theme; });
 
-  // src/components/game/components/arrow/index.ts
-  var ARROW_WIDTH = 18;
-  var ARROW_HEIGHT = ARROW_WIDTH * 470 / 85;
-  var Arrow = ({ id, left, top, rotation, scale }) => (
-    /*html*/
-    `<div
-  id="${id}"
-  class="arrow"
-  style="transform:rotate(${rotation}deg);left:${left}px;top:${top}px;"
->
-  <svg viewBox="0 0 85 470" style="transform:scaleY(${scale});" aria-hidden="true">
-    <polygon
-      fill="#E6E9ED"
-      points="85.32601928710938,127.98799896240234 51.201019287109375,149.33100128173828 33.516021728515625,149.33100128173828 0,127.98799896240234 0,21.334999084472656 85.32601928710938,21.334999084472656 "
-    />
-    <path
-      fill="#FFCE54"
-      d="m50.20101,3.117c-4.155,-4.156 -10.921,-4.156 -15.077,0c-2.093,2.094 -3.124,4.812 -3.124,7.547l0,0l0,394.283l21.326,0l0,-394.252c0.016,-2.734 -1.031,-5.484 -3.125,-7.578z"
-    />
-    <path
-      fill="#ED5564"
-      d="m55.37301,390.666c-4.484,0 -8.812,1.031 -12.718,2.984c-3.891,-1.953 -8.219,-2.984 -12.702,-2.984c-15.703,0 -28.469,12.766 -28.469,28.469c0,25.717 32.141,45.217 35.812,47.357l5.375,3.125l5.375,-3.125c3.655,-2.141 35.796,-21.641 35.796,-47.357c0,-15.688 -12.766,-28.469 -28.469,-28.469z"
-    />
-  </svg>
-</div>`
-  );
-  var arrow_default = Arrow;
+  /* ---------- state ---------- */
+  var mode = 'cpu';            // cpu | duo | online
+  var level = clamp(parseInt(store('level') || '1', 10) || 0, 0, 2);
+  var playing = false, paused = false, panelOpen = false, resolving = false;
+  var S = null;                // match state
+  var anim = null;             // arrow in flight
+  var aiming = null;           // pointer aim
+  var kbAim = null;            // keyboard aim {angle, power}
+  var timers = [];             // {t, fn} game-clock timers (pause-aware offline)
+  var particles = [], banner = null, displayPhase = 0;
+  var counted = false;
 
-  // src/components/game/components/bow/index.ts
-  var BOW_WIDTH = 60;
-  var BOW_HEIGHT = BOW_WIDTH * 491 / 190;
-  var Bow = ({ id, fill, left, top, rotation, scale }) => (
-    /*html*/
-    `<div
-  id="${id}"
-  class="bow"
-  style="transform:rotate(${rotation}deg);left:${left}px;top:${top}px"
->
-  <svg viewBox="0 0 190 491" style="transform:scaleX(${scale});" aria-hidden="true">
-    <rect x="12" fill="black" width="21" height="491"/>
-    <path
-      fill="${fill}"
-      d="m170.75487,205.321c0,0 20.5,-29.858 19.406,-52.482c-4,-83.169 -107.668,-88.497 -159.557,-152.839l-30.515,0c-4.156,64.467 138.823,93.419 141.964,146.448c1.438,24.421 -13.984,53.857 -13.984,53.857l0,90.028c0,0 15.421,29.437 13.984,53.857c-3.141,53.029 -146.12,81.982 -141.964,146.449l30.515,0c51.889,-64.342 155.557,-69.67 159.557,-152.84c1.094,-22.623 -19.406,-52.482 -19.406,-52.482l0,-79.996z"
-    />
-  </svg>
-</div>`
-  );
-  var bow_default = Bow;
+  /* online */
+  var room = null, mySlot = 0, stateSeq = 0, appliedSeq = 0, animatedShotId = 0;
+  var pendingSnapshot = null, waitingConfirm = false;
+  var againMe = false, againPeer = false;
+  var lastPeerSeen = 0, lastPeerBeat = 0, beatTimer = 0, waitingShown = false, hiddenSince = 0;
 
-  // src/components/game/components/case/index.ts
-  var Case = ({ index, type }) => {
-    return (
-      /*html*/
-      `<div class="case ${type}">
-  ${arrow_default({ id: `ac-${index}-1`, left: 5, top: -50, rotation: -10, scale: 1 })}
-  ${arrow_default({ id: `ac-${index}-2`, left: 17, top: -50, rotation: 0, scale: 1 })}
-  ${arrow_default({ id: `ac-${index}-3`, left: 29, top: -50, rotation: 10, scale: 1 })}
-  </div>`
-    );
-  };
-  var case_default = Case;
+  function rng(seed) { var a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-  // src/components/game/components/targets/helpers.ts
-  var TYPES = [
-    {
-      w: 140,
-      h: 245,
-      p: [
-        [54, 0],
-        [36, 35],
-        [71, 35],
-        [18, 70],
-        [53, 70],
-        [88, 70],
-        [0, 105],
-        [35, 105],
-        [70, 105],
-        [105, 105],
-        [18, 140],
-        [53, 140],
-        [88, 140],
-        [36, 175],
-        [71, 175],
-        [54, 210]
-      ]
-    },
-    {
-      w: 105,
-      h: 105,
-      p: [
-        [35, 0],
-        [35, 35],
-        [35, 70],
-        [0, 35],
-        [70, 35]
-      ]
-    },
-    {
-      w: 175,
-      h: 175,
-      a: true,
-      p: [
-        [155, 68],
-        [145, 108],
-        [117, 140],
-        [78, 154],
-        [36, 149],
-        [2, 126],
-        [-17, 88],
-        [-17, 47],
-        [2, 9],
-        [36, -14],
-        [78, -19],
-        [117, -5],
-        [145, 27]
-      ]
-    },
-    {
-      w: 175,
-      h: 175,
-      p: [
-        [70, 0],
-        [35, 35],
-        [105, 35],
-        [0, 70],
-        [70, 70],
-        [140, 70],
-        [35, 105],
-        [105, 105],
-        [70, 140]
-      ]
-    },
-    {
-      w: 140,
-      h: 140,
-      a: true,
-      p: [
-        [0, 0],
-        [35, 0],
-        [70, 0],
-        [105, 0],
-        [0, 35],
-        [105, 35],
-        [0, 70],
-        [105, 70],
-        [0, 105],
-        [35, 105],
-        [70, 105],
-        [105, 105]
-      ]
-    },
-    {
-      w: 35,
-      h: 105,
-      p: [
-        [0, 0],
-        [0, 35],
-        [0, 70]
-      ]
-    },
-    {
-      w: 175,
-      h: 175,
-      a: true,
-      p: [
-        [0, 70],
-        [35, 70],
-        [70, 70],
-        [105, 70],
-        [140, 70],
-        [70, 0],
-        [70, 35],
-        [70, 105],
-        [70, 140]
-      ]
-    },
-    {
-      w: 105,
-      h: 105,
-      p: [
-        [35, 35],
-        [0, 35],
-        [70, 35],
-        [35, 0],
-        [35, 70]
-      ]
+  function formation(seed, round) {
+    var r = rng(seed), type = (round - 1) % 5, pts = [], i, a;
+    if (type === 0) {            // ring + golden centre
+      for (i = 0; i < 10; i++) { a = i / 10 * Math.PI * 2; pts.push([Math.cos(a) * 138, Math.sin(a) * 138]); }
+      pts.push([0, 0]);
+    } else if (type === 1) {     // cross
+      pts = [[0, -148], [0, -74], [0, 74], [0, 148], [-148, 0], [-74, 0], [74, 0], [148, 0], [-74, -74], [74, 74], [0, 0]];
+    } else if (type === 2) {     // diamond
+      pts = [[0, -154], [-70, -77], [70, -77], [-140, 0], [0, 0], [140, 0], [-70, 77], [70, 77], [0, 154], [-70, 0], [70, 0]];
+    } else if (type === 3) {     // three columns
+      for (var c = -1; c <= 1; c++) for (var q = 0; q < 4; q++) pts.push([c * 96, -138 + q * 92 + (c === 0 ? 0 : 24)]);
+      pts.push([0, 0]);
+    } else {                     // two arcs
+      for (i = 0; i < 6; i++) { a = Math.PI * (0.15 + i * 0.14); pts.push([Math.cos(a) * 152, -Math.sin(a) * 132 + 38]); }
+      for (i = 0; i < 5; i++) { a = Math.PI * (1.18 + i * 0.16); pts.push([Math.cos(a) * 116, -Math.sin(a) * 104 + 12]); }
+      pts.push([0, 6]);
     }
-  ];
-
-  // src/components/game/components/targets/index.ts
-  var Target = (id = "", left = 0, top = 0) => (
-    /*html*/
-    `<div class="target" id="${id}" style="left:${left}px;top:${top}px"></div>`
-  );
-  var SpecialTarget = () => (
-    /*html*/
-    `<div class="targets" style="width:105px;height:210px;">
-  ${new Array(6).fill(null).map(
-      (_, index) => (
-        /*html*/
-        `<div class="target-spe ${index % 2 === 0 ? "left" : "right"}" style="top:${35 * index}px">
-      ${new Array(3).fill(null).map((_2, key) => Target(`t-${key + index * 3}`, 35 * key, 0)).join("")}
-      </div>`
-      )
-    ).join("")}
-  </div>`
-  );
-  var Targets = (type = 0) => {
-    if (type >= TYPES.length) {
-      return SpecialTarget();
-    }
-    const { w, h, p, a = false } = TYPES[type];
-    const animate = a || randomNumber(0, 1) === 1;
-    let vars = "";
-    if (animate) {
-      const deg = randomNumber(0, 1);
-      vars = `--s:${randomNumber(2, 5)}s;--i:${deg ? "0" : "359"}deg;--f:${deg ? "359" : "0"}deg;`;
-    }
-    return (
-      /*html*/
-      `<div class="targets${animate ? " a" : ""}" style="width:${w}px;height:${h}px;${vars}">
-  ${p.map(([x, y], i) => Target(`t-${i}`, x, y)).join("")}
-  </div>`
-    );
-  };
-  var targets_default = Targets;
-
-  // src/utils/clock.ts
-  var now = 0;
-  var last = 0;
-  var paused = false;
-  var seq = 0;
-  var timers = [];
-  var pauseListeners = [];
-  var add = (ms, fn, repeat) => {
-    const id = ++seq;
-    timers.push({ id, every: ms, next: now + ms, repeat, fn });
-    return id;
-  };
-  var every = (ms, fn) => add(ms, fn, true);
-  var after = (ms, fn) => add(ms, fn, false);
-  var cancel = (id = 0) => {
-    timers = timers.filter((t) => t.id !== id);
-  };
-  var cancelAll = () => {
-    timers = [];
-  };
-  var onPauseChange = (fn) => pauseListeners.push(fn);
-  var frame = (ts) => {
-    requestAnimationFrame(frame);
-    const dt = last ? Math.min(ts - last, 100) : 0;
-    last = ts;
-    if (paused) {
-      return;
-    }
-    now += dt;
-    for (let guard = 0; guard < 5e3; guard++) {
-      let due = null;
-      for (const t of timers) {
-        if (t.next <= now && (!due || t.next < due.next)) {
-          due = t;
-        }
-      }
-      if (!due) {
-        break;
-      }
-      if (due.repeat) {
-        due.next += due.every;
-      } else {
-        cancel(due.id);
-      }
-      due.fn();
-    }
-  };
-  requestAnimationFrame(frame);
-  document.addEventListener("visibilitychange", () => {
-    paused = document.hidden;
-    last = 0;
-    pauseListeners.forEach((fn) => fn(paused));
-  });
-
-  // src/utils/view.ts
-  var view = {
-    W: BASE_WIDTH,
-    H: BASE_HEIGHT,
-    scale: 1,
-    rot: false
-  };
-  var MAX_STRETCH_W = 1.45;
-  var MAX_STRETCH_H = 1.3;
-  var rootRect = () => document.getElementById(ROOT).getBoundingClientRect();
-  var fitStage = (stage) => {
-    if (!stage) {
-      return;
-    }
-    const { width: vw, height: vh } = rootRect();
-    const rot = vw > vh;
-    const sx = rot ? vh : vw;
-    const sy = rot ? vw : vh;
-    const scale = Math.min(sx / BASE_WIDTH, sy / BASE_HEIGHT);
-    const W = Math.round(Math.min(sx / scale, BASE_WIDTH * MAX_STRETCH_W));
-    const H = Math.round(Math.min(sy / scale, BASE_HEIGHT * MAX_STRETCH_H));
-    view.W = W;
-    view.H = H;
-    view.scale = scale;
-    view.rot = rot;
-    stage.style.width = `${W}px`;
-    stage.style.height = `${H}px`;
-    stage.style.marginLeft = `${-W / 2}px`;
-    stage.style.marginTop = `${-H / 2}px`;
-    stage.style.transform = `rotate(${rot ? 90 : 0}deg) scale(${scale})`;
-    stage.classList.toggle("rot", rot);
-  };
-  var toStage = (clientX, clientY) => {
-    const r = rootRect();
-    const dx = (clientX - (r.left + r.width / 2)) / view.scale;
-    const dy = (clientY - (r.top + r.height / 2)) / view.scale;
-    const x = view.rot ? dy : dx;
-    const y = view.rot ? -dx : dy;
-    return { x: x + view.W / 2, y: y + view.H / 2 };
-  };
-  var centerInStage = (element) => {
-    const r = element.getBoundingClientRect();
-    return toStage(r.left + r.width / 2, r.top + r.height / 2);
-  };
-
-  // src/components/game/helpers.ts
-  var CURRENT_DIFICULTY = 1;
-  var IS_MOUSE_DOWN = false;
-  var POINTER_ID = -1;
-  var BOW_INTERVAL_FOLLOW_TARGET = 0;
-  var HIDE_TARGET_CLASS = "hide";
-  var MAX_SCORE = 70;
-  var IS_GAME_OVER = false;
-  var HAS_SHOT = false;
-  var ARROW_STEP = 15;
-  var ARROW_TICK = 4;
-  var HIT_RADIUS = 20;
-  var TARGET_HALF = 17.5;
-  var BOW_ROTATION = 270;
-  var newSide = () => ({
-    animate: false,
-    timer: 0,
-    angle: 0,
-    point: { x: 0, y: 0 },
-    score: 0,
-    arrows: 0,
-    hasArrow: true
-  });
-  var ANIMATION = [newSide(), newSide()];
-  var positions = () => {
-    const { W, H } = view;
-    return [
-      {
-        bow: { left: W / 2 - 30, top: H - 190 },
-        arrow: { left: W / 2 - 11, top: H - 160 }
-      },
-      {
-        bow: { left: W / 2 - 30, top: 40 },
-        arrow: { left: W / 2 - 11, top: 75 }
-      }
-    ];
-  };
-  var px = (value) => `${value}px`;
-  var applyLayout = () => {
-    positions().forEach(({ bow, arrow }, index) => {
-      addStyle($(`#bow-${index + 1}`), { left: px(bow.left), top: px(bow.top) });
-      if (!ANIMATION[index].animate) {
-        addStyle($(`#arrow-${index + 1}`), {
-          left: px(arrow.left),
-          top: px(arrow.top)
-        });
-      }
+    return pts.map(function (p, idx) {
+      var gold = idx === pts.length - 1;
+      return {
+        id: idx, bx: p[0] + (gold ? 0 : (r() - 0.5) * 14), by: p[1] + (gold ? 0 : (r() - 0.5) * 14),
+        r: gold ? 23 : 27, gold: gold, value: gold ? 2 : 1, hit: false
+      };
     });
-  };
-  var normalizeAngle = (angle = 0) => {
-    let newAngle = angle % 360;
-    if (newAngle < 0) {
-      newAngle += 360;
+  }
+
+  function targetPos(t, phase) {
+    var type = (S.round - 1) % 5, x = t.bx, y = t.by;
+    if (type === 0 || type === 2) {
+      var a = phase * (type === 0 ? 0.11 : -0.08), cos = Math.cos(a), sin = Math.sin(a);
+      x = t.bx * cos - t.by * sin; y = t.bx * sin + t.by * cos;
+    } else if (type === 3) {
+      x = t.bx + Math.sin(phase * 0.9) * 26;
+    } else if (type === 1) {
+      var b = phase * 0.06, c2 = Math.cos(b), s2 = Math.sin(b);
+      x = t.bx * c2 - t.by * s2; y = t.bx * s2 + t.by * c2;
+    } else {
+      y = t.by + Math.sin(phase * 1.1 + t.id) * 10;
     }
-    return Math.round(Math.abs(newAngle));
-  };
-  var calculateAngle = (p1, p2) => Math.atan2(p1.y - p2.y, p1.x - p2.x) * 180 / Math.PI;
-  var getArrowTip = (index) => {
-    const { angle, point } = ANIMATION[index - 1];
-    const radians = angle * Math.PI / 180;
-    const direction = index === 1 ? 1 : -1;
-    const half = ARROW_HEIGHT / 2;
+    return { x: CX + x, y: CY + y };
+  }
+
+  function newRound(seed) {
+    S.seed = seed;
+    S.targets = formation(seed, S.round);
+    S.wind = Math.round((rng(seed ^ 0x9e37)() * 6) - 3);   // -3..3
+    S.shots = [0, 0];
+    S.phase = 0; displayPhase = 0;
+    S.turn = (S.round - 1) % 2;
+    showBanner('Round ' + S.round);
+  }
+  function resetMatch(seed) {
+    S = { round: 1, scores: [0, 0], shots: [0, 0], turn: 0, wind: 0, seed: seed, targets: [], phase: 0, over: false, winner: -1, shotSeq: 0, lastShot: null };
+    anim = null; aiming = null; kbAim = null; particles = []; timers = []; resolving = false;
+    pendingSnapshot = null; waitingConfirm = false; counted = false;
+    newRound(seed);
+    updateHud();
+  }
+
+  /* ---------- shot simulation (fixed step, identical everywhere) ---------- */
+  function simulate(player, angleDeg, power) {
+    var rad = angleDeg * Math.PI / 180, facing = player === 0 ? 1 : -1;
+    var speed = 300 + power * 560;
+    var x = BOW_X[player] + facing * Math.cos(rad) * 36;
+    var y = BOW_Y - Math.sin(rad) * 36;
+    var vx = facing * Math.cos(rad) * speed, vy = -Math.sin(rad) * speed;
+    var dt = 1 / 240, t = 0, path = [{ x: x, y: y }], hits = [], hitTimes = [], seen = {};
+    var pos = S.targets.map(function (tg) { return targetPos(tg, S.phase); });
+    while (t < 3.2) {
+      var px = x, py = y;
+      vy += GRAVITY * dt; vx += S.wind * 26 * dt;
+      x += vx * dt; y += vy * dt; t += dt;
+      for (var i = 0; i < S.targets.length; i++) {
+        var tg = S.targets[i];
+        if (tg.hit || seen[tg.id]) continue;
+        var c = pos[i], dx = x - c.x, dy = y - c.y;
+        if (dx * dx + dy * dy <= tg.r * tg.r) { seen[tg.id] = 1; hits.push(tg.id); hitTimes.push(t); }
+      }
+      if (Math.round(t / dt) % 4 === 0) path.push({ x: x, y: y });
+      if (y >= GROUND || x < -50 || x > W + 50 || y > H + 40) break;
+      void px; void py;
+    }
+    path.push({ x: x, y: Math.min(y, GROUND) });
+    var score = hits.reduce(function (s, id) { return s + S.targets[id].value; }, 0);
+    return { path: path, hits: hits, hitTimes: hitTimes, score: score, dur: Math.max(0.35, t) };
+  }
+
+  function names() {
+    if (mode === 'cpu') return ['You', 'CPU'];
+    if (mode === 'duo') return ['Player 1', 'Player 2'];
+    return mySlot === 0 ? ['You', 'Rival'] : ['Rival', 'You'];
+  }
+  function humanTurn() {
+    if (!playing || !S || S.over || anim || resolving || paused || panelOpen) return false;
+    if (mode === 'cpu') return S.turn === 0;
+    if (mode === 'duo') return true;
+    return S.turn === mySlot && !waitingConfirm;
+  }
+  function updateHud() {
+    if (!S) return;
+    var n = names(), order = mode === 'online' && mySlot === 1 ? [1, 0] : [0, 1];
+    hudScore.textContent = n[order[0]] + ' ' + S.scores[order[0]] + ' — ' + S.scores[order[1]] + ' ' + n[order[1]];
+    var turnText;
+    if (S.over) turnText = 'Match over';
+    else if (anim || resolving) turnText = 'Arrow in flight…';
+    else if (mode === 'online' && waitingConfirm) turnText = 'Arrow away…';
+    else if (S.turn === 0) turnText = (mode === 'duo' ? 'Player 1' : n[0]) + (mode === 'duo' ? ' to shoot' : 'r turn').replace('Your turn', 'Your turn');
+    else turnText = mode === 'cpu' ? 'CPU to shoot' : mode === 'duo' ? 'Player 2 to shoot' : (S.turn === mySlot ? 'Your turn' : "Rival's turn");
+    if (mode === 'cpu' && !S.over && !anim && !resolving && S.turn === 0) turnText = 'Your turn';
+    if (mode === 'online' && !S.over && !waitingConfirm && !anim && !resolving) turnText = S.turn === mySlot ? 'Your turn' : "Rival's turn";
+    hudTurn.textContent = turnText;
+    var w = S.wind;
+    hudWind.textContent = 'R' + S.round + ' · ' + (w === 0 ? 'Calm' : 'Wind ' + (w > 0 ? '→'.repeat(w) : '←'.repeat(-w)));
+    hintEl.textContent = S.over ? '' :
+      humanTurn() ? 'Drag back and release to shoot — or use arrow keys + Space' :
+      mode === 'cpu' && S.turn === 1 ? 'The computer is aiming…' :
+      mode === 'online' ? "Waiting for your rival's arrow…" : 'Arrow in flight…';
+    canvas.setAttribute('aria-label', 'Archery field. ' + hudScore.textContent + '. ' + turnText + '. Round ' + S.round + ', wind ' + (S.wind === 0 ? 'calm' : Math.abs(S.wind) + (S.wind > 0 ? ' to the right' : ' to the left')) + '.');
+  }
+  function showBanner(text) { banner = { text: text, until: performance.now() + 1400 }; }
+  function after(sec, fn) { timers.push({ t: sec, fn: fn }); }
+
+  /* ---------- shooting ---------- */
+  function launch(player, angle, power, predicted) {
+    var sim = simulate(player, angle, power);
+    anim = { player: player, angle: angle, power: power, sim: sim, t: 0, shownHits: 0, predicted: !!predicted };
+    aiming = null; kbAim = null;
+    sShoot(); updateHud();
+  }
+  function finishAnim() {
+    var a = anim; anim = null;
+    if (mode === 'online' && !room.isHost && a.predicted) {
+      waitingConfirm = true; updateHud();
+      if (pendingSnapshot) { var snap = pendingSnapshot; pendingSnapshot = null; applySnapshot(snap, true); }
+      return;
+    }
+    applyShotResult(a);
+  }
+  function applyShotResult(a) {
+    resolving = true;
+    a.sim.hits.forEach(function (id) { S.targets[id].hit = true; });
+    S.scores[a.player] += a.sim.score;
+    S.shots[a.player]++;
+    S.phase++;
+    S.shotSeq++;
+    animatedShotId = S.shotSeq;
+    S.lastShot = { id: S.shotSeq, player: a.player, angle: a.angle, power: a.power, hits: a.sim.hits, score: a.sim.score };
+    if (a.sim.score > 0) showBanner('+' + a.sim.score + (a.sim.hits.length > 1 ? ' — ' + a.sim.hits.length + ' targets!' : ''));
+    updateHud();
+    after(0.55, nextStep);
+  }
+  function nextStep() {
+    resolving = false;
+    var allHit = S.targets.every(function (t) { return t.hit; });
+    if (allHit || (S.shots[0] >= ARROWS_PER_ROUND && S.shots[1] >= ARROWS_PER_ROUND)) {
+      if (Math.max(S.scores[0], S.scores[1]) >= TARGET_SCORE && S.scores[0] !== S.scores[1]) {
+        S.over = true; S.winner = S.scores[0] > S.scores[1] ? 0 : 1;
+        updateHud(); matchOver();
+        if (mode === 'online' && room && room.isHost) broadcast();
+        return;
+      }
+      S.round++;
+      newRound((Math.random() * 1e9) | 0);
+    } else {
+      S.turn = 1 - S.turn;
+    }
+    updateHud();
+    if (mode === 'online' && room && room.isHost) broadcast();
+    maybeCpu();
+  }
+  function matchOver() {
+    var n = names(), youWon = mode === 'duo' ? null : (mode === 'cpu' ? S.winner === 0 : S.winner === mySlot);
+    if (mode === 'cpu' && !counted) {
+      counted = true;
+      var w = parseInt(store('wins') || '0', 10) || 0, l = parseInt(store('losses') || '0', 10) || 0;
+      if (youWon) store('wins', String(w + 1)); else store('losses', String(l + 1));
+      updateRecord();
+    }
+    if (youWon) sWin();
+    var title = mode === 'duo' ? n[S.winner] + ' wins!' : youWon ? 'You win!' : (mode === 'cpu' ? 'CPU wins' : 'Rival wins');
+    showPanel('Match over', title + '  ' + S.scores[0] + ' — ' + S.scores[1] + (mode === 'online' ? '\nPlay again if your rival agrees too.' : ''),
+      'Play again', function () { hidePanel(); if (mode === 'online') requestRematch(); else startLocal(mode); },
+      'Main menu', openMenu);
+  }
+  function maybeCpu() {
+    if (mode !== 'cpu' || !playing || S.over || S.turn !== 1 || anim) return;
+    after(0.8, function () {
+      if (mode !== 'cpu' || S.turn !== 1 || S.over || anim || resolving || paused) { if (!paused) maybeCpu(); return; }
+      var shot = cpuShot();
+      launch(1, shot.angle, shot.power, false);
+    });
+  }
+  function cpuShot() {
+    var best = null;
+    for (var ang = 2; ang <= 62; ang += 2) {
+      for (var pow = 0.35; pow <= 1.001; pow += 0.05) {
+        var sim = simulate(1, ang, pow);
+        var jitter = level === 0 ? Math.random() * 3.5 : level === 1 ? Math.random() * 1.0 : Math.random() * 0.15;
+        var value = sim.score + jitter;
+        if (!best || value > best.value) best = { angle: ang, power: pow, value: value };
+      }
+    }
+    var errA = [10, 4.5, 1.2][level], errP = [0.16, 0.08, 0.025][level];
     return {
-      x: point.x + ARROW_WIDTH / 2 + direction * half * Math.sin(radians),
-      y: point.y + half - direction * half * Math.cos(radians)
+      angle: clamp(best.angle + (Math.random() * 2 - 1) * errA, -10, 68),
+      power: clamp(best.power + (Math.random() * 2 - 1) * errP, 0.15, 1)
     };
-  };
-  var rotateBow = (destination) => {
-    const pivot = { x: view.W / 2, y: view.H - 142.5 };
-    const newAngle = normalizeAngle(calculateAngle(pivot, destination));
-    if (newAngle >= 180 && newAngle <= 360) {
-      addStyle($("#bow-1"), { transform: `rotate(${newAngle}deg)` });
-      const angleArrow = newAngle - 270;
-      ANIMATION[0].angle = angleArrow;
-      addStyle($("#arrow-1"), { transform: `rotate(${angleArrow}deg)` });
-    }
-  };
-  var updateScore = () => setHtml(
-    $(".score"),
-    `<span>${ANIMATION[0].score}</span> - <span>${ANIMATION[1].score}</span>`
-  );
-  var getVisibleTargets = () => $$(".target").filter((v) => !hasClass(v, HIDE_TARGET_CLASS));
-  var checkCollision = (index) => {
-    const tip = getArrowTip(index);
-    for (const target of getVisibleTargets()) {
-      const center = centerInStage(target);
-      if (Math.hypot(tip.x - center.x, tip.y - center.y) <= HIT_RADIUS) {
-        classList(target, HIDE_TARGET_CLASS, "add");
-        ANIMATION[index - 1].score++;
-        updateScore();
-        PlaySound("target");
-      }
-    }
-  };
-  var clearIntervals = () => {
-    cancel(BOW_INTERVAL_FOLLOW_TARGET);
-    for (const side of ANIMATION) {
-      cancel(side.timer);
-    }
-  };
-  var showWinner = (winner) => {
-    const winUI = $(".win-ui");
-    const youWin = winner === 0;
-    setHtml(
-      winUI,
-      /*html*/
-      `<div class="up win-box">
-      <span class="win-title">${youWin ? "YOU WIN!" : "BOT WINS"}</span>
-      <span class="win-score">${ANIMATION[0].score} \u2013 ${ANIMATION[1].score}</span>
-      <div class="win-btns">
-        <button type="button" id="again">PLAY AGAIN</button>
-        <button type="button" id="menu">MENU</button>
-      </div>
-    </div>`
-    );
-    classList(winUI, HIDE_TARGET_CLASS, "remove");
-    classList(winUI, youWin ? "r" : "b", "add");
-    classList($("#stage"), "over", "add");
-    $on($("#again"), "click", () => {
-      cancelAll();
-      screens_default("Game", { dificulty: CURRENT_DIFICULTY });
-    });
-    $on($("#menu"), "click", () => {
-      cancelAll();
-      screens_default("Lobby");
-    });
-  };
-  var validateNextTurnOrGameOver = () => {
-    const winner = ANIMATION.findIndex((v) => v.score >= MAX_SCORE);
-    if (winner >= 0) {
-      clearIntervals();
-      IS_GAME_OVER = true;
-      IS_MOUSE_DOWN = false;
-      showWinner(winner);
-      PlaySound("gameOver");
-      const totalScore = getValueFromCache("score", { red: 0, blue: 0 });
-      totalScore[winner === 0 ? "red" : "blue"]++;
-      savePropierties("score", totalScore);
+  }
+  function humanShoot(angle, power) {
+    if (!humanTurn()) return;
+    angle = clamp(angle, -15, 68); power = clamp(power, 0.12, 1);
+    if (mode === 'online' && room && !room.isHost) {
+      var msg = { k: 'shot', angle: angle, power: power, seq: appliedSeq };
+      if (!room.sendDirect(msg, { reliable: true })) room.send('shot', msg);
+      launch(mySlot, angle, power, true);
     } else {
-      const targets = getVisibleTargets();
-      const hasArrows = ANIMATION.some((v) => v.hasArrow);
-      if (targets.length === 0 || !hasArrows) {
-        clearIntervals();
-        arrowReleaseTurn();
-      }
+      launch(S.turn, angle, power, false);
     }
-  };
-  var validateArrowOutsiteStage = (x, y) => y < -100 || x < -50 || y > view.H + 100 || x > view.W + 50;
-  var moveArrow = (index = 1) => {
-    const side = ANIMATION[index - 1];
-    const arrow = $(`#arrow-${index}`);
-    const angleInRadians = (side.angle - 90) * (Math.PI / 180);
-    const direction = index === 1 ? 1 : -1;
-    const newX = side.point.x + ARROW_STEP * Math.cos(angleInRadians) * direction;
-    const newY = side.point.y + ARROW_STEP * Math.sin(angleInRadians) * direction;
-    side.point = { x: newX, y: newY };
-    addStyle(arrow, { left: px(newX), top: px(newY) });
-    if (validateArrowOutsiteStage(newX, newY)) {
-      side.animate = false;
-      cancel(side.timer);
-      const hasArrows = side.arrows > 0;
-      side.hasArrow = hasArrows;
-      if (hasArrows) {
-        const { left, top } = positions()[index - 1].arrow;
-        addStyle(arrow, { left: px(left), top: px(top) });
-        classList($(`#ac-${index}-${side.arrows}`), HIDE_TARGET_CLASS, "add");
-        side.arrows--;
-        if (index === 2) {
-          validateBotMovement();
-        }
-      } else {
-        addStyle($(`#bow-${index}`), { transform: `rotate(${BOW_ROTATION}deg)` });
-      }
-      validateNextTurnOrGameOver();
-    } else {
-      checkCollision(index);
-    }
-  };
-  var shotArrow = (index = 1) => {
-    const side = ANIMATION[index - 1];
-    const { left, top } = positions()[index - 1].arrow;
-    side.point = { x: left, y: top };
-    side.animate = true;
-    cancel(side.timer);
-    side.timer = every(ARROW_TICK, () => moveArrow(index));
-    PlaySound("shot");
-    if (index === 1 && !HAS_SHOT) {
-      HAS_SHOT = true;
-      classList($("#hint"), "gone", "add");
-    }
-  };
-  var handlePointerDown = (event) => {
-    if (event.button > 0) {
-      return;
-    }
-    if (!IS_GAME_OVER && !IS_MOUSE_DOWN && !ANIMATION[0].animate && ANIMATION[0].hasArrow) {
-      event.preventDefault();
-      const control = event.currentTarget;
-      try {
-        control.setPointerCapture(event.pointerId);
-      } catch (_) {
-      }
-      POINTER_ID = event.pointerId;
-      IS_MOUSE_DOWN = true;
-      rotateBow(toStage(event.clientX, event.clientY));
-    }
-  };
-  var handlePointerUp = (event) => {
-    if (!IS_MOUSE_DOWN || event.pointerId !== POINTER_ID) {
-      return;
-    }
-    IS_MOUSE_DOWN = false;
-    if (!IS_GAME_OVER && !ANIMATION[0].animate && ANIMATION[0].hasArrow) {
-      shotArrow();
-    }
-  };
-  var handlePointerMove = (event) => {
-    if (!IS_GAME_OVER && IS_MOUSE_DOWN && event.pointerId === POINTER_ID && !ANIMATION[0].animate) {
-      rotateBow(toStage(event.clientX, event.clientY));
-    }
-  };
-  var handlePointerCancel = (event) => {
-    if (event.pointerId === POINTER_ID) {
-      IS_MOUSE_DOWN = false;
-    }
-  };
-  var validateBotMovement = () => {
-    let targets = getVisibleTargets();
-    const counterDificulty = [18, 10, 2][CURRENT_DIFICULTY - 1];
-    if (IS_GAME_OVER || targets.length === 0) {
-      return;
-    }
-    let target = targets[randomNumber(0, targets.length - 1)];
-    const bow = positions()[1].bow;
-    const bowPoint = { x: bow.left, y: bow.top };
-    let counterToShoot = 0;
-    cancel(BOW_INTERVAL_FOLLOW_TARGET);
-    BOW_INTERVAL_FOLLOW_TARGET = every(100, () => {
-      if (IS_GAME_OVER) {
-        cancel(BOW_INTERVAL_FOLLOW_TARGET);
-        return;
-      }
-      const center = centerInStage(target);
-      const aim = { x: center.x - TARGET_HALF, y: center.y - TARGET_HALF };
-      const angle = normalizeAngle(calculateAngle(bowPoint, aim));
-      addStyle($("#bow-2"), { transform: `rotate(${angle}deg)` });
-      const angleArrow = angle - 270;
-      ANIMATION[1].angle = angleArrow;
-      addStyle($("#arrow-2"), { transform: `rotate(${angleArrow}deg)` });
-      counterToShoot++;
-      if (counterToShoot % counterDificulty === 0) {
-        let stopInterval = true;
-        if (hasClass(target, HIDE_TARGET_CLASS)) {
-          targets = getVisibleTargets();
-          if (targets.length !== 0) {
-            target = targets[randomNumber(0, targets.length - 1)];
-            stopInterval = false;
-          }
-        }
-        if (stopInterval) {
-          cancel(BOW_INTERVAL_FOLLOW_TARGET);
-          shotArrow(2);
-        }
-      }
-    });
-  };
-  var arrowReleaseTurn = () => {
-    const showSpecial = CURRENT_DIFICULTY === 3 && randomNumber(0, 1) === 1;
-    const typeTarget = !showSpecial ? randomNumber(0, TYPES.length) : 8;
-    setHtml($("#r-target"), targets_default(typeTarget));
-    positions().forEach(({ arrow }, index) => {
-      addStyle($(`#bow-${index + 1}`), {
-        transform: `rotate(${BOW_ROTATION}deg)`
-      });
-      addStyle($(`#arrow-${index + 1}`), {
-        left: px(arrow.left),
-        top: px(arrow.top),
-        transform: "rotate(0deg)",
-        display: "block"
-      });
-    });
-    for (let i = 0; i < ANIMATION.length; i++) {
-      const side = ANIMATION[i];
-      cancel(side.timer);
-      side.animate = false;
-      side.arrows = 2;
-      side.angle = 0;
-      side.hasArrow = true;
-      for (let c = 1; c <= 3; c++) {
-        classList(
-          $(`#ac-${i + 1}-${c}`),
-          HIDE_TARGET_CLASS,
-          c === 3 ? "add" : "remove"
-        );
-      }
-    }
-    validateBotMovement();
-  };
-  var onResize = () => {
-    const stage = $("#stage");
-    if (stage) {
-      fitStage(stage);
-      applyLayout();
-    }
-  };
-  $on(window, "resize", onResize);
-  $on(window, "orientationchange", () => after(50, onResize));
-  onPauseChange((paused2) => classList($("#stage"), "paused", paused2 ? "add" : "remove"));
-  var addEvents = (dificulty) => {
-    cancelAll();
-    CURRENT_DIFICULTY = dificulty;
-    IS_GAME_OVER = false;
-    IS_MOUSE_DOWN = false;
-    POINTER_ID = -1;
-    for (let i = 0; i < ANIMATION.length; i++) {
-      ANIMATION[i] = newSide();
-    }
-    onResize();
-    if (HAS_SHOT) {
-      classList($("#hint"), "gone", "add");
-    }
-    const control = $("#control");
-    $on(control, "pointerdown", handlePointerDown);
-    $on(control, "pointermove", handlePointerMove);
-    $on(control, "pointerup", handlePointerUp);
-    $on(control, "pointercancel", handlePointerCancel);
-    $on(control, "lostpointercapture", handlePointerCancel);
-    $on($("#exit"), "click", () => {
-      cancelAll();
-      screens_default("Lobby");
-    });
-    updateScore();
-    const steps = ["3", "2", "1", "GO!"];
-    let step = 0;
-    const showStep = () => {
-      setHtml($(".lock-ui .count"), steps[step]);
-      PlaySound("counter");
-      step++;
+  }
+
+  /* ---------- online ---------- */
+  function snapshot() {
+    return {
+      seq: ++stateSeq, round: S.round, scores: S.scores, shots: S.shots, turn: S.turn,
+      wind: S.wind, seed: S.seed, phase: S.phase, shotSeq: S.shotSeq,
+      hitIds: S.targets.filter(function (t) { return t.hit; }).map(function (t) { return t.id; }),
+      over: S.over, winner: S.winner, lastShot: S.lastShot
     };
-    showStep();
-    const inputInterval = every(1e3, () => {
-      if (step < steps.length) {
-        showStep();
-        return;
-      }
-      cancel(inputInterval);
+  }
+  function broadcast() { if (room) room.replaceState(snapshot()); }
+  // Firebase RTDB drops null and empty arrays/objects and stores arrays as
+  // numeric-keyed objects: normalize everything received in relay.
+  function asArray(v) {
+    var out = [];
+    if (Array.isArray(v)) return v.slice();
+    if (v && typeof v === 'object') {
+      Object.keys(v).forEach(function (k) {
+        if (/^\d+$/.test(k)) out[+k] = v[k];
+      });
+    }
+    return out;
+  }
+  function normalizeSnapshot(snap) {
+    snap.scores = asArray(snap.scores);
+    snap.shots = asArray(snap.shots);
+    snap.hitIds = asArray(snap.hitIds);
+    if (snap.scores[0] == null) snap.scores[0] = 0;
+    if (snap.scores[1] == null) snap.scores[1] = 0;
+    if (snap.shots[0] == null) snap.shots[0] = 0;
+    if (snap.shots[1] == null) snap.shots[1] = 0;
+    if (snap.lastShot === undefined) snap.lastShot = null;
+    if (snap.lastShot) snap.lastShot.hits = asArray(snap.lastShot.hits);
+    if (snap.over === undefined) snap.over = false;
+    if (snap.winner === undefined) snap.winner = -1;
+    return snap;
+  }
+  function applySnapshot(snap, afterAnim) {
+    if (!snap || snap.seq <= appliedSeq) return;
+    snap = normalizeSnapshot(snap);
+    if (room && room.isHost) { appliedSeq = snap.seq; return; }  // host is authoritative: ignore own echoes
+    // A rival shot we have not seen: animate it from the current (pre-shot) field first.
+    if (!afterAnim && snap.lastShot && snap.lastShot.id > animatedShotId && snap.lastShot.player !== mySlot && !anim) {
+      pendingSnapshot = snap;
+      animatedShotId = snap.lastShot.id;
+      var sim = simulate(snap.lastShot.player, snap.lastShot.angle, snap.lastShot.power);
+      anim = { player: snap.lastShot.player, angle: snap.lastShot.angle, power: snap.lastShot.power, sim: sim, t: 0, shownHits: 0, rival: true };
+      sShoot();
+      return;
+    }
+    if (anim && !afterAnim) { pendingSnapshot = snap; return; }
+    appliedSeq = snap.seq;
+    var wasOver = S && S.over;
+    var roundChanged = !S || S.round !== snap.round || S.seed !== snap.seed;
+    S = {
+      round: snap.round, scores: snap.scores.slice(), shots: snap.shots.slice(), turn: snap.turn,
+      wind: snap.wind, seed: snap.seed, phase: snap.phase, shotSeq: snap.shotSeq,
+      targets: formation(snap.seed, snap.round), over: snap.over, winner: snap.winner, lastShot: snap.lastShot
+    };
+    snap.hitIds.forEach(function (id) { if (S.targets[id]) S.targets[id].hit = true; });
+    if (snap.lastShot) animatedShotId = Math.max(animatedShotId, snap.lastShot.id);
+    waitingConfirm = false; resolving = false;
+    if (roundChanged && !snap.over) { displayPhase = S.phase; showBanner('Round ' + S.round); }
+    updateHud();
+    if (snap.over && !wasOver) matchOver();
+    if (!snap.over && panelOpen && againMe) hidePanel();   // rematch started
+    if (!snap.over) { againMe = false; againPeer = false; }
+  }
+  function requestRematch() {
+    againMe = true;
+    if (room) { if (!room.sendDirect({ k: 'again' }, { reliable: true })) room.send('again', { k: 'again' }); }
+    showPanel('Match over', 'Waiting for your rival to accept the rematch…', 'Waiting…', function () {}, 'Leave match', openMenu);
+    checkRematch();
+  }
+  function checkRematch() {
+    if (!room || !room.isHost || !againMe || !againPeer) return;
+    againMe = false; againPeer = false;
+    hidePanel();
+    resetMatch((Math.random() * 1e9) | 0);
+    broadcast();
+  }
+  function startOnline(r) {
+    room = r; mode = 'online'; mySlot = r.isHost ? 0 : 1;
+    playing = true; paused = false; againMe = false; againPeer = false;
+    stateSeq = 0; appliedSeq = 0; animatedShotId = 0; waitingShown = false;
+    lastPeerSeen = performance.now(); lastPeerBeat = 0; beatTimer = 0;
+    startEl.classList.add('hidden'); hudEl.classList.remove('hidden'); hintEl.classList.remove('hidden');
+    hidePanel();
+    resetMatch((Math.random() * 1e9) | 0);
+    if (r.isHost) broadcast();
+    r.on('state', function (s) { lastPeerSeen = performance.now(); if (s) applySnapshot(s, false); });
+    r.on('event', function (e) {
+      if (e.mine) return;
+      lastPeerSeen = performance.now();
+      if (e.type === 'shot') hostReceiveShot(e.d);
+      else if (e.type === 'again') { againPeer = true; checkRematch(); }
     });
-    after(3600, () => {
-      cancel(inputInterval);
-      classList($(".lock-ui"), HIDE_TARGET_CLASS, "add");
-      arrowReleaseTurn();
+    r.on('direct-message', function (msg) {
+      lastPeerSeen = performance.now();
+      if (msg.k === 'shot') hostReceiveShot(msg);
+      else if (msg.k === 'again') { againPeer = true; checkRematch(); }
     });
-  };
-
-  // src/components/game/index.ts
-  var Game = ({ dificulty = 1 }) => {
-    const render = (
-      /*html*/
-      `<div class="game jc" id="stage">
-      <div class="lock-ui wh jc"><span class="up count"></span></div>
-      <div class="win-ui hide wh jc"></div>
-      ${[0, 1].map(
-        (i) => `${bow_default({
-          id: `bow-${i + 1}`,
-          fill: COLORS[i],
-          left: 0,
-          top: 0,
-          rotation: 270,
-          scale: i === 0 ? 1 : -1
-        })}
-          ${arrow_default({
-          id: `arrow-${i + 1}`,
-          left: 0,
-          top: 0,
-          rotation: 0,
-          scale: i === 0 ? -1 : 1
-        })}
-          ${case_default({ index: i + 1, type: i === 0 ? "bottom" : "top" })}
-        `
-      ).join("")}
-      <div class="score jc" aria-live="polite"></div>
-      <button type="button" id="exit">EXIT</button>
-      <div id="r-target"></div>
-      <div id="control"><div id="hint">Drag back and release to shoot</div></div>
-  </div>`
-    );
-    setHtml($(`#${CONTAINER}`), render);
-    addEvents(dificulty);
-  };
-  var game_default = Game;
-
-  // src/components/person/index.ts
-  var Person = ({ color, score, type, label }) => (
-    /*html*/
-    `<div class="pe pe-${type}">
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="${color}" d="M20.822 18.096c-3.439-.794-6.64-1.49-5.09-4.418 4.72-8.912 1.251-13.678-3.732-13.678-5.082 0-8.464 4.949-3.732 13.678 1.597 2.945-1.725 3.641-5.09 4.418-3.073.71-3.188 2.236-3.178 4.904l.004 1h23.99l.004-.969c.012-2.688-.092-4.222-3.176-4.935z"/>
-  </svg>
-  <div id="sc-${type}" class="pe-sco">${score}</div>
-  <div class="pe-label">${label}</div>
-</div>`
-  );
-  var person_default = Person;
-
-  // src/components/lobby/index.ts
-  var Lobby = () => {
-    const wins = getValueFromCache("score", { red: 0, blue: 0 });
-    const render = (
-      /*html*/
-      `<div class="lobby wh">
-  <button type="button" class="lobby-so jc" aria-label="${isSoundsEnabled() ? "Mute sounds" : "Unmute sounds"}">${soundIcon()}</button>
-  <header class="lobby-hd"><h1>ARCHERY DUEL</h1></header>
-  <div class="lobby-btn">
-    <p>Load your bow and hit 70 targets before your opponent!</p>
-    <div class="lobby-opts">
-      <button type="button" data-level="1">EASY</button>
-      <button type="button" data-level="2">MEDIUM</button>
-      <button type="button" data-level="3">HARD</button>
-    </div>
-  </div>
-  <div class="lobby-pe">
-    ${person_default({ color: COLORS[0], score: wins.red || 0, type: "red", label: "YOU" })}
-    ${person_default({ color: COLORS[1], score: wins.blue || 0, type: "blue", label: "BOT" })}
-  </div>
-  <p class="lobby-co">By Jorge Rubiano<br />js13kGames 2023</p>
-</div>`
-    );
-    setHtml($(`#${CONTAINER}`), render);
-    $$(".lobby-opts button").forEach((button) => {
-      $on(button, "click", () => {
-        screens_default("Game", { dificulty: Number(button.dataset.level) });
+    r.on('players-data', function (all) {
+      Object.keys(all || {}).forEach(function (uid) {
+        if (uid !== r.uid && all[uid] && all[uid].t && all[uid].t !== lastPeerBeat) {
+          lastPeerBeat = all[uid].t; lastPeerSeen = performance.now();
+        }
       });
     });
-    $on($(".lobby-so"), "click", () => {
-      toogleSounds($(".lobby-so"));
-    });
-  };
-  var lobby_default = Lobby;
+    r.on('player-left', function () { leftAlone('Your rival left the match.'); });
+    r.on('closed', function (ev) { if (ev && ev.reason !== 'left') leftAlone('The match was closed.'); });
+    updateHud();
+  }
+  function hostReceiveShot(d) {
+    if (!room || !room.isHost || !d || S.over || anim || S.turn !== 1) return;
+    var angle = clamp(+d.angle || 0, -15, 68), power = clamp(+d.power || 0, 0.12, 1);
+    launch(1, angle, power, false);
+  }
+  function leftAlone(text) {
+    if (!playing || mode !== 'online') return;
+    showPanel('Online', text, 'Main menu', openMenu, 'Main menu', openMenu);
+  }
+  function leaveOnline() {
+    if (room) { var r = room; room = null; try { r.leave(); } catch (e) {} }
+  }
 
-  // src/screens/index.ts
-  var Handler = { Game: game_default, Lobby: lobby_default };
-  var Screen = (screen = "Lobby", params = {}) => {
-    document.body.dataset.screen = screen.toLowerCase();
-    Handler[screen](params);
-  };
-  var screens_default = Screen;
+  /* ---------- screens ---------- */
+  var primaryFn = null, secondaryFn = null;
+  function showPanel(eyebrow, text, primary, pf, secondary, sf) {
+    document.getElementById('ov-title').textContent = eyebrow;
+    document.getElementById('ov-text').textContent = text;
+    var p = document.getElementById('ov-primary'), s = document.getElementById('ov-secondary');
+    p.textContent = primary; s.textContent = secondary;
+    primaryFn = pf; secondaryFn = sf;
+    overlayEl.classList.remove('hidden'); panelOpen = true;
+    p.focus();
+  }
+  function hidePanel() { overlayEl.classList.add('hidden'); panelOpen = false; paused = false; }
+  document.getElementById('ov-primary').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); if (primaryFn) primaryFn(); });
+  document.getElementById('ov-secondary').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); if (secondaryFn) secondaryFn(); });
 
-  // src/index.ts
-  setHtml($(`#${ROOT}`), `<div id="${CONTAINER}" class="wh"></div>`);
-  $on(document, "contextmenu", (event) => event.preventDefault());
-  $on(window, "click", (e) => {
-    var _a;
-    const target = (_a = e.target) == null ? void 0 : _a.closest("a, button");
-    if (target) {
-      PlaySound("click");
+  function startLocal(m) {
+    leaveOnline();
+    mode = m; playing = true; paused = false;
+    startEl.classList.add('hidden'); hudEl.classList.remove('hidden'); hintEl.classList.remove('hidden');
+    hidePanel();
+    resetMatch((Math.random() * 1e9) | 0);
+    maybeCpu();
+  }
+  function openMenu() {
+    leaveOnline();
+    playing = false; paused = false; anim = null; aiming = null; kbAim = null; timers = [];
+    hidePanel();
+    hudEl.classList.add('hidden'); hintEl.classList.add('hidden');
+    startEl.classList.remove('hidden');
+    updateRecord();
+  }
+  function updateRecord() {
+    var w = parseInt(store('wins') || '0', 10) || 0, l = parseInt(store('losses') || '0', 10) || 0;
+    recordEl.textContent = (w + l) ? 'Against the computer: ' + w + ' win' + (w === 1 ? '' : 's') + ' · ' + l + ' loss' + (l === 1 ? '' : 'es') : '';
+  }
+  function pauseGame() {
+    if (!playing || panelOpen || (S && S.over)) return;
+    if (mode === 'online') {
+      showPanel('Paused', 'Online matches keep going — your rival can still shoot.', 'Resume', hidePanel, 'Leave match', openMenu);
+    } else {
+      paused = true;
+      showPanel('Paused', names()[0] + ' ' + S.scores[0] + ' — ' + S.scores[1] + ' ' + names()[1] + ' · Round ' + S.round,
+        'Resume', hidePanel, 'Main menu', openMenu);
     }
+  }
+
+  /* ---------- input ---------- */
+  var view = { scale: 1, ox: 0, oy: 0, vw: 0, vh: 0 };
+  function resize() {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.vw = window.innerWidth; view.vh = window.innerHeight;
+    canvas.width = Math.round(view.vw * dpr); canvas.height = Math.round(view.vh * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var top = view.vw < 560 ? 108 : 64, bottom = 52;
+    view.scale = Math.min((view.vw - 32) / W, (view.vh - top - bottom) / H);
+    view.ox = (view.vw - W * view.scale) / 2;
+    view.oy = view.vh > view.vw ? top + 12 : top + Math.max(0, (view.vh - top - bottom - H * view.scale) / 2);
+    hintEl.style.top = Math.round(view.oy + H * view.scale + 12) + 'px';
+    hintEl.style.bottom = 'auto';
+  }
+  window.addEventListener('resize', resize); resize();
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!humanTurn()) return;
+    canvas.setPointerCapture(e.pointerId);
+    aiming = { id: e.pointerId, sx: e.clientX, sy: e.clientY, angle: 28, power: 0, active: false };
+    kbAim = null;
+    e.preventDefault();
   });
-  screens_default("Lobby");
+  canvas.addEventListener('pointermove', function (e) {
+    if (!aiming || e.pointerId !== aiming.id) return;
+    var dx = e.clientX - aiming.sx, dy = e.clientY - aiming.sy;
+    var len = Math.hypot(dx, dy);
+    aiming.active = len > 14;
+    if (!aiming.active) { aiming.power = 0; return; }
+    var facing = S.turn === 0 ? 1 : -1;
+    var dirx = -dx / len, diry = -dy / len;               // slingshot: shoot opposite the drag
+    var elev = Math.atan2(-diry, dirx * facing) * 180 / Math.PI;
+    if (dirx * facing < 0) elev = diry < 0 ? 68 : -15;
+    aiming.angle = clamp(elev, -15, 68);
+    aiming.power = clamp(len / (240 * Math.max(0.45, view.scale)), 0, 1);
+  });
+  function endAim(e, fire) {
+    if (!aiming || e.pointerId !== aiming.id) return;
+    var a = aiming; aiming = null;
+    if (fire && a.active && a.power >= 0.12) humanShoot(a.angle, a.power);
+    else updateHud();
+  }
+  canvas.addEventListener('pointerup', function (e) { endAim(e, true); });
+  canvas.addEventListener('pointercancel', function (e) { endAim(e, false); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (panelOpen && paused) { hidePanel(); e.preventDefault(); return; }
+      if (playing && !panelOpen) { pauseGame(); e.preventDefault(); }
+      return;
+    }
+    if (!humanTurn()) return;
+    var keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '];
+    if (keys.indexOf(e.key) < 0) return;
+    e.preventDefault();
+    if (!kbAim) kbAim = { angle: 28, power: 0.55 };
+    if (e.key === 'ArrowUp') kbAim.angle = clamp(kbAim.angle + 2, -15, 68);
+    else if (e.key === 'ArrowDown') kbAim.angle = clamp(kbAim.angle - 2, -15, 68);
+    else if (e.key === 'ArrowRight') kbAim.power = clamp(kbAim.power + 0.04, 0.12, 1);
+    else if (e.key === 'ArrowLeft') kbAim.power = clamp(kbAim.power - 0.04, 0.12, 1);
+    else if (e.key === ' ') { var a = kbAim; kbAim = null; humanShoot(a.angle, a.power); }
+  });
+
+  document.querySelectorAll('.seg-btn').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(+b.dataset.level === level));
+    if (+b.dataset.level === level) b.classList.add('on');
+    b.addEventListener('click', function () {
+      level = +b.dataset.level; store('level', String(level)); sClick();
+      document.querySelectorAll('.seg-btn').forEach(function (x) {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      b.blur();
+    });
+  });
+  document.getElementById('btn-cpu').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); startLocal('cpu'); });
+  document.getElementById('btn-duo').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); startLocal('duo'); });
+  document.getElementById('btn-online').addEventListener('click', function (e) {
+    e.currentTarget.blur(); sClick();
+    if (!window.PewPlayLobby) return;
+    window.PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Play online', gameTitle: 'Archery Duel', onReady: startOnline, onCancel: openMenu });
+  });
+  document.getElementById('btn-pause').addEventListener('click', function (e) { e.currentTarget.blur(); pauseGame(); });
+  var soundBtn = document.getElementById('btn-sound');
+  function syncSound() { soundBtn.setAttribute('aria-pressed', String(!muted)); soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); }
+  soundBtn.addEventListener('click', function (e) { e.currentTarget.blur(); muted = !muted; store('muted', muted ? '1' : '0'); syncSound(); if (!muted) sClick(); });
+  syncSound(); updateRecord();
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      hiddenSince = performance.now();
+      if (playing && mode !== 'online' && !panelOpen && !(S && S.over)) pauseGame();
+    } else hiddenSince = 0;
+  });
+  window.addEventListener('pagehide', leaveOnline);
+
+  /* ---------- drawing ---------- */
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function drawArcher(p, pal, aimAngle, isTurn) {
+    var facing = p === 0 ? 1 : -1, fx = FEET_X[p], gy = GROUND;
+    var col = pal.p[p];
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.ellipse(fx, gy + 6, 34, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // legs
+    ctx.strokeStyle = '#33304a'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx, gy - 62); ctx.lineTo(fx - facing * 16, gy - 2);
+    ctx.moveTo(fx, gy - 62); ctx.lineTo(fx + facing * 20, gy - 2); ctx.stroke();
+    // tunic
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(fx - 17, gy - 118); ctx.lineTo(fx + 17, gy - 118); ctx.lineTo(fx + 21, gy - 52); ctx.lineTo(fx - 21, gy - 52);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.pSoft[p]; ctx.fillRect(fx - 18, gy - 84, 36, 7);
+    // head + cap
+    ctx.fillStyle = pal.skin[p];
+    ctx.beginPath(); ctx.arc(fx, gy - 136, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(fx, gy - 140, 17, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(fx - 17, gy - 142, 34, 5);
+    // badge: circle for player 1, square for player 2 (readable without colour)
+    ctx.fillStyle = '#fff';
+    if (p === 0) { ctx.beginPath(); ctx.arc(fx, gy - 102, 8, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(fx - 8, gy - 110, 16, 16);
+    ctx.fillStyle = '#161622'; ctx.font = '800 11px system-ui,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(p + 1), fx, gy - 101);
+    // bow arm + bow
+    var bx = BOW_X[p], by = BOW_Y, rad = aimAngle * Math.PI / 180;
+    ctx.strokeStyle = pal.skin[p]; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(fx + facing * 8, gy - 108); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.save();
+    ctx.translate(bx, by); ctx.scale(facing, 1); ctx.rotate(-rad);
+    ctx.strokeStyle = pal.wood; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(0, 0, 52, -1.25, 1.25); ctx.stroke();
+    var tx = Math.cos(1.25) * 52, ty = Math.sin(1.25) * 52;
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(tx, -ty); ctx.lineTo(isTurn && !anim ? -14 : tx, 0); ctx.lineTo(tx, ty); ctx.stroke();
+    if (isTurn && !anim && playing && !S.over) drawArrowShape(-14, 0, 64, col);
+    ctx.restore();
+    // arrows left pips
+    if (S && playing) {
+      var left = ARROWS_PER_ROUND - S.shots[p] - (anim && anim.player === p ? 1 : 0);
+      for (var i = 0; i < ARROWS_PER_ROUND; i++) {
+        ctx.fillStyle = i < left ? pal.gold : 'rgba(128,128,140,.35)';
+        ctx.save(); ctx.translate(fx - 22 + i * 22, gy + 24); ctx.rotate(-0.5);
+        ctx.fillRect(-2, -11, 4, 22);
+        ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(5, -9); ctx.lineTo(-5, -9); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  function drawArrowShape(x, y, len, col) {
+    ctx.strokeStyle = '#e8dcc4'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+    ctx.fillStyle = '#d7dde8';
+    ctx.beginPath(); ctx.moveTo(x + len + 12, y); ctx.lineTo(x + len, y - 6); ctx.lineTo(x + len, y + 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 12, y - 8); ctx.lineTo(x - 8, y); ctx.lineTo(x - 12, y + 8); ctx.closePath(); ctx.fill();
+  }
+  function drawTarget(t, pal, flash) {
+    var pos = targetPos(t, displayPhase);
+    ctx.save();
+    ctx.globalAlpha = t.hit ? 0.32 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,.16)';
+    ctx.beginPath(); ctx.ellipse(pos.x, GROUND + 8, t.r * 0.8, 5, 0, 0, Math.PI * 2); ctx.fill();
+    var rings = t.gold ? [pal.gold, pal.cream, pal.gold2, pal.cream] : [pal.cream, pal.ring, pal.cream, pal.gold];
+    var radii = [1, 0.74, 0.48, 0.24];
+    for (var i = 0; i < 4; i++) {
+      ctx.fillStyle = rings[i];
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, t.r * radii[i] * (flash ? 1.12 : 1), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(22,22,34,.25)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(pos.x, pos.y, t.r, 0, Math.PI * 2); ctx.stroke();
+    if (t.gold && !t.hit) {
+      ctx.fillStyle = '#7a5200'; ctx.font = '800 13px system-ui,sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('2', pos.x, pos.y + 1);
+    }
+    if (t.hit) {
+      ctx.strokeStyle = '#161622'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      var d = t.r * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(pos.x - d, pos.y - d); ctx.lineTo(pos.x + d, pos.y + d);
+      ctx.moveTo(pos.x + d, pos.y - d); ctx.lineTo(pos.x - d, pos.y + d);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return pos;
+  }
+  function draw() {
+    var pal = PAL[theme] || PAL.dark;
+    ctx.clearRect(0, 0, view.vw, view.vh);
+    ctx.save();
+    ctx.translate(view.ox, view.oy); ctx.scale(view.scale, view.scale);
+    rr(0, 0, W, H, 18); ctx.clip();
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, pal.sky1); sky.addColorStop(1, pal.sky2);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    // sun / moon + hills
+    ctx.fillStyle = theme === 'dark' ? '#f4ecdf' : '#ffd970';
+    ctx.beginPath(); ctx.arc(852, 74, 30, 0, Math.PI * 2); ctx.fill();
+    if (theme === 'dark') { ctx.fillStyle = pal.sky1; ctx.beginPath(); ctx.arc(866, 64, 26, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = pal.hill;
+    ctx.beginPath(); ctx.moveTo(0, GROUND);
+    ctx.quadraticCurveTo(180, 330, 380, GROUND); ctx.quadraticCurveTo(560, 350, 740, GROUND);
+    ctx.quadraticCurveTo(870, 380, W, GROUND); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.hill2;
+    ctx.beginPath(); ctx.moveTo(0, GROUND);
+    ctx.quadraticCurveTo(300, 392, 520, GROUND); ctx.quadraticCurveTo(760, 402, W, GROUND);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.ground; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = pal.ground2; ctx.fillRect(0, GROUND, W, 6);
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 3; ctx.setLineDash([10, 12]);
+    ctx.beginPath(); ctx.moveTo(CX, 96); ctx.lineTo(CX, GROUND); ctx.stroke(); ctx.setLineDash([]);
+    // wind flag
+    if (S && playing) {
+      ctx.strokeStyle = pal.ink; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(CX, GROUND); ctx.lineTo(CX, GROUND - 64); ctx.stroke();
+      if (S.wind !== 0) {
+        var dir = S.wind > 0 ? 1 : -1, len = 16 + Math.abs(S.wind) * 12;
+        ctx.fillStyle = pal.gold;
+        ctx.beginPath(); ctx.moveTo(CX, GROUND - 64); ctx.lineTo(CX + dir * len, GROUND - 55); ctx.lineTo(CX, GROUND - 46); ctx.closePath(); ctx.fill();
+      }
+    }
+    if (S) {
+      var aim = aiming && aiming.active ? aiming : kbAim;
+      var aimAngle = [18, 18];
+      if (playing && !S.over) aimAngle[S.turn] = aim ? aim.angle : 24;
+      if (anim) aimAngle[anim.player] = anim.angle;
+      S.targets.forEach(function (t) {
+        var flash = anim && anim.sim.hits.indexOf(t.id) >= 0 && anim.shownHits > anim.sim.hits.indexOf(t.id);
+        drawTarget(t, pal, flash && !t.hit);
+      });
+      drawArcher(0, pal, aimAngle[0], playing && S.turn === 0);
+      drawArcher(1, pal, aimAngle[1], playing && S.turn === 1);
+      // trajectory preview
+      if (aim && humanTurn()) {
+        var sim = simulate(S.turn, aim.angle, Math.max(0.12, aim.power));
+        ctx.fillStyle = pal.ink;
+        for (var i = 2; i < Math.min(sim.path.length, 34); i += 2) {
+          ctx.globalAlpha = 0.75 - i / 60;
+          ctx.beginPath(); ctx.arc(sim.path[i].x, sim.path[i].y, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        // power meter
+        var mx = BOW_X[S.turn], my = BOW_Y + 84;
+        ctx.fillStyle = 'rgba(22,22,34,.35)'; rr(mx - 46, my, 92, 12, 6); ctx.fill();
+        ctx.fillStyle = aim.power > 0.85 ? '#ef5b3a' : pal.gold;
+        rr(mx - 46, my, 92 * clamp(aim.power, 0, 1), 12, 6); ctx.fill();
+      }
+      // arrow in flight
+      if (anim) {
+        var path = anim.sim.path;
+        var f = clamp(anim.t / anim.sim.dur, 0, 1) * (path.length - 1);
+        var i0 = Math.floor(f), i1 = Math.min(path.length - 1, i0 + 1), fr = f - i0;
+        var ax = lerp(path[i0].x, path[i1].x, fr), ay = lerp(path[i0].y, path[i1].y, fr);
+        var ang = Math.atan2(path[i1].y - path[i0].y, path[i1].x - path[i0].x);
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+        drawArrowShape(-52, 0, 52, pal.p[anim.player]);
+        ctx.restore();
+      }
+      particles.forEach(function (pt) {
+        ctx.globalAlpha = clamp(pt.life, 0, 1); ctx.fillStyle = pt.col;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
+    if (banner && performance.now() < banner.until && playing) {
+      ctx.font = '800 40px system-ui,sans-serif';
+      var tw = ctx.measureText(banner.text).width;
+      ctx.fillStyle = pal.banner; rr(CX - tw / 2 - 24, 34, tw + 48, 58, 16); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(banner.text, CX, 64);
+    }
+    ctx.restore();
+    // field border
+    ctx.strokeStyle = theme === 'dark' ? 'rgba(255,255,255,.14)' : 'rgba(22,22,34,.14)';
+    ctx.lineWidth = 1.5;
+    rr(view.ox, view.oy, W * view.scale, H * view.scale, 18); ctx.stroke();
+  }
+
+  /* ---------- main loop ---------- */
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var frozen = paused || (!playing);
+    if (!frozen) {
+      for (var i = timers.length - 1; i >= 0; i--) {
+        timers[i].t -= dt;
+        if (timers[i].t <= 0) { var fn = timers[i].fn; timers.splice(i, 1); fn(); }
+      }
+      if (anim) {
+        anim.t += dt;
+        while (anim.shownHits < anim.sim.hitTimes.length && anim.t >= anim.sim.hitTimes[anim.shownHits]) {
+          var id = anim.sim.hits[anim.shownHits], tg = S.targets[id];
+          sHit(tg.gold);
+          if (!reduced) {
+            var pos = targetPos(tg, displayPhase);
+            for (var q = 0; q < 12; q++) {
+              var a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 150;
+              particles.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, r: 3 + Math.random() * 3, life: 0.7, col: tg.gold ? '#f2c14e' : '#a78bfa' });
+            }
+          }
+          anim.shownHits++;
+        }
+        if (anim.t >= anim.sim.dur + 0.12) {
+          if (anim.rival && pendingSnapshot) {
+            var snap = pendingSnapshot; pendingSnapshot = null; anim = null;
+            applySnapshot(snap, true);
+          } else finishAnim();
+        }
+      }
+      if (S) displayPhase = reduced ? S.phase : lerp(displayPhase, S.phase, Math.min(1, dt * 5));
+      particles = particles.filter(function (pt) {
+        pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 420 * dt;
+        return pt.life > 0;
+      });
+      if (mode === 'online' && room && playing) {
+        beatTimer -= dt;
+        if (beatTimer <= 0) { beatTimer = 2; try { room.setMine({ t: Date.now() }); } catch (e) {} }
+        var silent = (now - lastPeerSeen) / 1000;
+        if (silent > 30 && !S.over) { leftAlone('Your rival lost the connection or closed the game.'); lastPeerSeen = now; }
+        else if (silent > 9 && !panelOpen && !S.over && !waitingShown) {
+          waitingShown = true;
+          showPanel('Online', 'Waiting for your rival…', 'Keep waiting', hidePanel, 'Leave match', openMenu);
+        }
+        if (silent <= 9) waitingShown = false;
+        if (hiddenSince && now - hiddenSince > 15000) { openMenu(); }
+      }
+    }
+    draw();
+  }
+  // idle field behind the start screen
+  resetMatch(20261213);
+  playing = false;
+  requestAnimationFrame(frame);
 })();
