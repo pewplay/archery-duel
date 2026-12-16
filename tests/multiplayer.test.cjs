@@ -45,9 +45,14 @@ const logs = [];
   await guest.keyboard.press('Enter');
   await sleep(3500);
   const info = async p => p.evaluate(() => ({
-    score: document.getElementById('hud-score').textContent,
-    turn: document.getElementById('hud-turn').textContent,
-    wind: document.getElementById('hud-wind').textContent,
+    score: document.getElementById('sb-name-l').textContent + ' ' +
+      document.getElementById('sb-score-l').textContent + ' — ' +
+      document.getElementById('sb-score-r').textContent + ' ' +
+      document.getElementById('sb-name-r').textContent,
+    turn: document.getElementById('sb-turn').textContent,
+    wind: document.getElementById('sb-wind').textContent,
+    ping: document.getElementById('ping').classList.contains('hidden') ? 'hidden'
+      : document.getElementById('ping-ms').textContent,
     overlay: !document.getElementById('overlay').classList.contains('hidden'),
     ovName: document.getElementById('ov-name').textContent,
     ovPrimary: document.getElementById('ov-primary').textContent,
@@ -65,7 +70,7 @@ const logs = [];
       if (!page) { await sleep(400); continue; }
       await page.keyboard.press('Space');
       shots++;
-      await sleep(900);
+      await sleep(350);
       if (shots % 12 === 0) console.log(label, shots, 'HOST', JSON.stringify(await info(host)), 'GUEST', JSON.stringify(await info(guest)));
     }
     console.log(label, 'NOT finished HOST', JSON.stringify(await info(host)), 'GUEST', JSON.stringify(await info(guest)));
@@ -88,7 +93,7 @@ const logs = [];
         const h2 = await info(host), g2 = await info(guest);
         const page = /Your turn/.test(h2.turn) ? host : /Your turn/.test(g2.turn) ? guest : null;
         if (!page) { await sleep(600); continue; }
-        await page.keyboard.press('Space'); await sleep(1600);
+        await page.keyboard.press('Space'); await sleep(700);
       }
       console.log('rematch after arrows HOST', JSON.stringify(await info(host)), 'GUEST', JSON.stringify(await info(guest)));
     }

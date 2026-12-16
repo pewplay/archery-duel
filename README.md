@@ -6,14 +6,15 @@ Take turns shooting arrows at rings, crosses and diamonds of targets. One arrow 
 
 ## How to play
 
-Drag back from anywhere and release to shoot in the opposite direction, like a slingshot — the dotted line shows the start of the flight and the bar shows the power. Archers take turns with three arrows each per round; every target hit scores a point and the golden one scores two. Watch the wind flag and the wind arrows at the top, and line shots up through several targets. First to 30 points at the end of a round wins.
+Drag back from anywhere and release to shoot in the opposite direction, like a slingshot — the dotted line shows the start of the flight and the bar above the bow shows the power. Teal against red, archers take turns with three arrows each per round; every target hit scores a point and the golden one scores two. The score, arrows left, round and wind sit big at the top centre, the mode at the top left, and online a small connection readout sits at the bottom left. First to 30 points at the end of a round wins.
 
 | Input | Action |
 |---|---|
 | Mouse drag and release | Aim the bow and shoot |
 | Touch drag and release | Aim the bow and shoot |
 | Arrow keys + Space | Adjust angle and power, then shoot |
-| Esc / P | Pause |
+| Red button, top right | Fullscreen on/off, also from the menu |
+| Esc / P | Pause (in fullscreen, Esc leaves fullscreen) |
 
 ## Run it locally
 

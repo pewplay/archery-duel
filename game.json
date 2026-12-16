@@ -1,37 +1,46 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
-  "about": "Archery Duel is a turn-based bow-and-arrow contest for two archers. Every round a new formation of targets appears between you: a ring, a cross, a diamond, three columns or two arcs, with a golden target in the middle worth double. The formation shifts a little after every arrow, and the wind changes each round, so no two shots are quite the same.\n\nYou and your rival shoot in turns, three arrows each per round. An arrow keeps flying after it hits, so a well-aimed shot along a line can pierce several targets at once and score a handful of points. The round is scored when both archers are out of arrows, and the first to reach 30 points at the end of a round wins the match.\n\nPlay against the computer on Easy, Normal or Hard, share the device with a friend in 2 players mode, or play online with a code or a quick match. Your wins and losses against the computer are kept between sessions.",
-  "added": "2026-09-28",
-  "author": "PewPlay",
-  "category": "Sports",
+  "title": "Archery Duel",
+  "description": "Take turns shooting arrows at rings, crosses and diamonds. Play free online against a friend or the computer — one arrow can pierce several targets.",
+  "about": "Archery Duel is a turn-based bow-and-arrow contest for two archers, teal on the left and red on the right. Every round a new formation of targets appears between you: a ring, a cross, a diamond, three columns or two arcs, with a golden target in the middle worth double. The formation shifts a little after every arrow, and the wind changes each round, so no two shots are quite the same.\n\nYou and your rival shoot in turns, three arrows each per round. An arrow keeps flying after it hits, so a well-aimed shot along a line can pierce several targets at once and score a handful of points. The score sits big at the top centre with the arrows each archer has left, the round and the wind; the mode is at the top left. The round is scored when both archers are out of arrows, and the first to reach 30 points at the end of a round wins the match.\n\nPlay against the computer on Easy, Normal or Hard, share the device with a friend in 2 players mode, or play online with a code or a quick match — online, a small connection readout sits at the bottom left. The red button at the top right switches fullscreen on and off from inside the game, in the menu too, so you can always get back out. Your wins and losses against the computer are kept between sessions.",
+  "howToPlay": "Drag back from anywhere and release to shoot in the opposite direction, like a slingshot — the dotted line shows the start of the flight and the bar above the bow shows the power. Archers take turns with three arrows each per round; every target hit scores a point and the golden one scores two. Watch the wind flag and the wind reading in the scoreboard at the top centre, and line shots up through several targets. First to 30 points at the end of a round wins.",
   "controls": [
     {
-      "action": "Aim the bow and shoot",
-      "input": "Mouse drag and release"
+      "input": "Mouse drag and release",
+      "action": "Aim the bow and shoot"
     },
     {
-      "action": "Aim the bow and shoot",
-      "input": "Touch drag and release"
+      "input": "Touch drag and release",
+      "action": "Aim the bow and shoot"
     },
     {
-      "action": "Adjust angle and power, then shoot",
-      "input": "Arrow keys + Space"
+      "input": "Arrow keys + Space",
+      "action": "Adjust angle and power, then shoot"
     },
     {
-      "action": "Pause",
-      "input": "Esc / P"
+      "input": "Red button, top right",
+      "action": "Fullscreen on/off, also from the menu"
+    },
+    {
+      "input": "Esc / P",
+      "action": "Pause (in fullscreen, Esc leaves fullscreen)"
     }
   ],
-  "cover": "cover.png",
-  "description": "Take turns shooting arrows at rings, crosses and diamonds. Play free online against a friend or the computer — one arrow can pierce several targets.",
-  "draft": false,
+  "tips": [
+    "Aim along a line of targets: one arrow keeps flying and can score several hits at once.",
+    "The golden target in the middle is worth two points, so bend your shot through it when you can.",
+    "Check the wind before every shot — a strong side wind bends long, high arrows the most.",
+    "The formation shifts after each arrow, so a line that worked for your rival may not work for you.",
+    "Online, the small readout at the bottom left shows your connection: milliseconds on a direct link, or relay.",
+    "On a phone, tap the red button top right for fullscreen; tap it again to come back out."
+  ],
   "faq": [
     {
       "answer": "Yes, Archery Duel is completely free and runs directly in your browser with nothing to install.",
       "question": "Is Archery Duel free to play?"
     },
     {
-      "answer": "Yes. Choose Online, create a match and share the six-character code with your friend, join with their code, or pick a quick match against the next player who is waiting. You take turns shooting, so a slower connection does not matter.",
+      "answer": "Yes. Choose Online, create a match and share the six-character code with your friend, join with their code, or pick a quick match against the next player who is waiting. You take turns shooting, so a slower connection does not matter, and a small connection readout sits at the bottom left.",
       "question": "Can I play Archery Duel online against a friend?"
     },
     {
@@ -39,18 +48,15 @@
       "question": "Can two people play on the same device?"
     },
     {
-      "answer": "Yes, you aim by dragging with your finger and releasing. The field fits any screen, and it is biggest in landscape.",
+      "answer": "Yes, you aim by dragging with your finger and releasing — no extra buttons. The field fills the screen in both orientations, and it is biggest in landscape. The red button at the top right switches fullscreen on and off.",
       "question": "Does it work on phones and tablets?"
+    },
+    {
+      "question": "How do I use fullscreen?",
+      "answer": "Tap the red button at the top right: it works in the menu and during the match, and tapping it again (or pressing Esc) leaves fullscreen. On iPhone, where Safari does not offer element fullscreen, the button is hidden."
     }
   ],
-  "howToPlay": "Drag back from anywhere and release to shoot in the opposite direction, like a slingshot — the dotted line shows the start of the flight and the bar shows the power. Archers take turns with three arrows each per round; every target hit scores a point and the golden one scores two. Watch the wind flag and the wind arrows at the top, and line shots up through several targets. First to 30 points at the end of a round wins.",
-  "orientation": "any",
-  "playMode": "Both",
-  "screenshots": [
-    "screenshots/1.png",
-    "screenshots/2.png",
-    "screenshots/3.png"
-  ],
+  "category": "Sports",
   "tags": [
     "archery",
     "bow and arrow",
@@ -59,11 +65,15 @@
     "skill",
     "multiplayer"
   ],
-  "tips": [
-    "Aim along a line of targets: one arrow keeps flying and can score several hits at once.",
-    "The golden target in the middle is worth two points, so bend your shot through it when you can.",
-    "Check the wind before every shot — a strong side wind bends long, high arrows the most.",
-    "The formation shifts after each arrow, so a line that worked for your rival may not work for you."
+  "author": "PewPlay",
+  "playMode": "Both",
+  "orientation": "any",
+  "cover": "cover.png",
+  "screenshots": [
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
   ],
-  "title": "Archery Duel"
+  "added": "2026-09-28",
+  "draft": false
 }

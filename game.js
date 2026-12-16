@@ -4,7 +4,10 @@
    Modes: vs Computer, 2 players on one device, Online (common lobby).
    Online is turn-based: the host resolves every shot with the same fixed-step
    simulation used for the local animation and broadcasts the resulting state,
-   so both screens always agree. No realtime netcode is needed. */
+   so both screens always agree. No realtime netcode is needed.
+   HUD senza barre: modalità alto-sinistra, punteggio grande alto-centro,
+   fullscreen rosso alto-destra anche in menu, connessione mini
+   basso-sinistra solo online. Niente pillole, niente chip. */
 (function () {
   var GAME_ID = 'archery-duel';
   var W = 960, H = 540, GROUND = 472, CX = 480, CY = 258;
@@ -16,11 +19,11 @@
   var ctx = canvas.getContext('2d');
   var startEl = document.getElementById('start');
   var overlayEl = document.getElementById('overlay');
-  var hudEl = document.getElementById('hud');
+  var hudModeEl = document.getElementById('hud-mode');
+  var scoreEl = document.getElementById('scoreboard');
   var hintEl = document.getElementById('hint');
-  var hudScore = document.getElementById('hud-score');
-  var hudTurn = document.getElementById('hud-turn');
-  var hudWind = document.getElementById('hud-wind');
+  var pingEl = document.getElementById('ping'), pingMs = document.getElementById('ping-ms');
+  var btnPause = document.getElementById('btn-pause');
   var recordEl = document.getElementById('record');
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -50,8 +53,8 @@
 
   /* ---------- palettes ---------- */
   var PAL = {
-    light: { sky1: '#bfe3f2', sky2: '#eef7ee', hill: '#9fd0ae', hill2: '#7dbb92', ground: '#58a06b', ground2: '#47885a', line: 'rgba(255,255,255,.55)', ink: '#1c2b33', cream: '#fff8ea', ring: '#6a4af0', gold: '#f2c14e', gold2: '#d99a26', p: ['#0f766e', '#d9482f'], pSoft: ['#99ddd5', '#ffc3b3'], skin: ['#f2c49b', '#c98a5e'], wood: '#7a4a2b', banner: 'rgba(22,22,34,.82)' },
-    dark: { sky1: '#171233', sky2: '#2b1d5e', hill: '#233d4d', hill2: '#1b3140', ground: '#1d5c4d', ground2: '#174a3e', line: 'rgba(255,255,255,.28)', ink: '#f2f2f7', cream: '#f4ecdf', ring: '#a78bfa', gold: '#f2c14e', gold2: '#d99a26', p: ['#2ea8a0', '#ff6b5e'], pSoft: ['#bfeeea', '#ffd2cb'], skin: ['#f2c49b', '#c98a5e'], wood: '#a06a3f', banner: 'rgba(10,10,20,.85)' }
+    light: { sky1: '#bfe3f2', sky2: '#eef7ee', hill: '#9fd0ae', hill2: '#7dbb92', ground: '#58a06b', ground2: '#47885a', line: 'rgba(255,255,255,.55)', ink: '#1c2b33', cream: '#fff8ea', ring: '#d9482f', gold: '#f2c14e', gold2: '#d99a26', p: ['#0f766e', '#d9482f'], pSoft: ['#99ddd5', '#ffc3b3'], skin: ['#f2c49b', '#c98a5e'], wood: '#7a4a2b', banner: 'rgba(22,22,34,.82)' },
+    dark: { sky1: '#10222e', sky2: '#1d3a4a', hill: '#233d4d', hill2: '#1b3140', ground: '#1d5c4d', ground2: '#174a3e', line: 'rgba(255,255,255,.28)', ink: '#f2f2f7', cream: '#f4ecdf', ring: '#ff6b5e', gold: '#f2c14e', gold2: '#d99a26', p: ['#2ea8a0', '#ff6b5e'], pSoft: ['#bfeeea', '#ffd2cb'], skin: ['#f2c49b', '#c98a5e'], wood: '#a06a3f', banner: 'rgba(10,10,20,.85)' }
   };
   var theme = (window.PewPlayTheme && PewPlayTheme.get()) || 'dark';
   window.addEventListener('pewplay-theme', function (e) { theme = e.detail || theme; });
@@ -174,26 +177,54 @@
     if (mode === 'duo') return true;
     return S.turn === mySlot && !waitingConfirm;
   }
+  var LEVELS = ['Easy', 'Normal', 'Hard'];
+  var coarsePointer = window.matchMedia('(pointer: coarse)').matches;
   function updateHud() {
     if (!S) return;
     var n = names(), order = mode === 'online' && mySlot === 1 ? [1, 0] : [0, 1];
-    hudScore.textContent = n[order[0]] + ' ' + S.scores[order[0]] + ' — ' + S.scores[order[1]] + ' ' + n[order[1]];
+    document.getElementById('hud-mode-name').textContent =
+      mode === 'cpu' ? 'vs Computer' : mode === 'duo' ? '2 Players' : 'Online';
+    document.getElementById('hud-mode-sub').textContent =
+      (mode === 'cpu' ? LEVELS[level] + ' · ' : '') + 'First to 30 · 3 arrows each';
+    var sides = [document.getElementById('sb-left'), document.getElementById('sb-right')];
+    var nameEls = [document.getElementById('sb-name-l'), document.getElementById('sb-name-r')];
+    var scoreEls = [document.getElementById('sb-score-l'), document.getElementById('sb-score-r')];
+    var arrowEls = [document.getElementById('sb-arrows-l'), document.getElementById('sb-arrows-r')];
+    for (var i = 0; i < 2; i++) {
+      var pl = order[i];
+      sides[i].setAttribute('data-player', String(pl));
+      sides[i].classList.toggle('turn', !S.over && S.turn === pl);
+      nameEls[i].textContent = n[pl];
+      scoreEls[i].textContent = S.scores[pl];
+      var left = ARROWS_PER_ROUND - S.shots[pl] - (anim && anim.player === pl ? 1 : 0);
+      var pips = arrowEls[i].children;
+      for (var j = 0; j < pips.length; j++) pips[j].className = j < left ? 'on' : '';
+    }
     var turnText;
     if (S.over) turnText = 'Match over';
     else if (anim || resolving) turnText = 'Arrow in flight…';
     else if (mode === 'online' && waitingConfirm) turnText = 'Arrow away…';
-    else if (S.turn === 0) turnText = (mode === 'duo' ? 'Player 1' : n[0]) + (mode === 'duo' ? ' to shoot' : 'r turn').replace('Your turn', 'Your turn');
-    else turnText = mode === 'cpu' ? 'CPU to shoot' : mode === 'duo' ? 'Player 2 to shoot' : (S.turn === mySlot ? 'Your turn' : "Rival's turn");
-    if (mode === 'cpu' && !S.over && !anim && !resolving && S.turn === 0) turnText = 'Your turn';
-    if (mode === 'online' && !S.over && !waitingConfirm && !anim && !resolving) turnText = S.turn === mySlot ? 'Your turn' : "Rival's turn";
-    hudTurn.textContent = turnText;
+    else if (mode === 'cpu') turnText = S.turn === 0 ? 'Your turn' : 'CPU to shoot';
+    else if (mode === 'duo') turnText = n[S.turn] + ' to shoot';
+    else turnText = S.turn === mySlot ? 'Your turn' : "Rival's turn";
+    document.getElementById('sb-turn').textContent = turnText;
     var w = S.wind;
-    hudWind.textContent = 'R' + S.round + ' · ' + (w === 0 ? 'Calm' : 'Wind ' + (w > 0 ? '→'.repeat(w) : '←'.repeat(-w)));
+    document.getElementById('sb-wind').textContent =
+      'Round ' + S.round + ' · ' + (w === 0 ? 'Calm' : 'Wind ' + (w > 0 ? '→'.repeat(w) : '←'.repeat(-w)));
     hintEl.textContent = S.over ? '' :
-      humanTurn() ? 'Drag back and release to shoot — or use arrow keys + Space' :
+      humanTurn() ? (coarsePointer ? 'Drag back and release to shoot' : 'Drag back and release to shoot — or use arrow keys + Space') :
       mode === 'cpu' && S.turn === 1 ? 'The computer is aiming…' :
       mode === 'online' ? "Waiting for your rival's arrow…" : 'Arrow in flight…';
-    canvas.setAttribute('aria-label', 'Archery field. ' + hudScore.textContent + '. ' + turnText + '. Round ' + S.round + ', wind ' + (S.wind === 0 ? 'calm' : Math.abs(S.wind) + (S.wind > 0 ? ' to the right' : ' to the left')) + '.');
+    canvas.setAttribute('aria-label', 'Archery field. ' + n[order[0]] + ' ' + S.scores[order[0]] +
+      ', ' + n[order[1]] + ' ' + S.scores[order[1]] + '. ' + turnText + '. Round ' + S.round +
+      ', wind ' + (S.wind === 0 ? 'calm' : Math.abs(S.wind) + (S.wind > 0 ? ' to the right' : ' to the left')) + '.');
+  }
+  function showHud(on) {
+    hudModeEl.classList.toggle('hidden', !on);
+    scoreEl.classList.toggle('hidden', !on);
+    hintEl.classList.toggle('hidden', !on);
+    btnPause.classList.toggle('hidden', !on);
+    if (!on) pingEl.classList.add('hidden');
   }
   function showBanner(text) { banner = { text: text, until: performance.now() + 1400 }; }
   function after(sec, fn) { timers.push({ t: sec, fn: fn }); }
@@ -381,7 +412,7 @@
     playing = true; paused = false; againMe = false; againPeer = false;
     stateSeq = 0; appliedSeq = 0; animatedShotId = 0; waitingShown = false;
     lastPeerSeen = performance.now(); lastPeerBeat = 0; beatTimer = 0;
-    startEl.classList.add('hidden'); hudEl.classList.remove('hidden'); hintEl.classList.remove('hidden');
+    startEl.classList.add('hidden'); showHud(true);
     hidePanel();
     resetMatch((Math.random() * 1e9) | 0);
     if (r.isHost) broadcast();
@@ -439,7 +470,7 @@
   function startLocal(m) {
     leaveOnline();
     mode = m; playing = true; paused = false;
-    startEl.classList.add('hidden'); hudEl.classList.remove('hidden'); hintEl.classList.remove('hidden');
+    startEl.classList.add('hidden'); showHud(true);
     hidePanel();
     resetMatch((Math.random() * 1e9) | 0);
     maybeCpu();
@@ -448,7 +479,7 @@
     leaveOnline();
     playing = false; paused = false; anim = null; aiming = null; kbAim = null; timers = [];
     hidePanel();
-    hudEl.classList.add('hidden'); hintEl.classList.add('hidden');
+    showHud(false);
     startEl.classList.remove('hidden');
     updateRecord();
   }
@@ -474,11 +505,14 @@
     view.vw = window.innerWidth; view.vh = window.innerHeight;
     canvas.width = Math.round(view.vw * dpr); canvas.height = Math.round(view.vh * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var top = view.vw < 560 ? 108 : 64, bottom = 52;
-    view.scale = Math.min((view.vw - 32) / W, (view.vh - top - bottom) / H);
+    var portrait = view.vh > view.vw;
+    var top = portrait ? 158 : (view.vh <= 520 ? 84 : 122), bottom = 54;
+    view.scale = Math.min((view.vw - 28) / W, (view.vh - top - bottom) / H);
     view.ox = (view.vw - W * view.scale) / 2;
-    view.oy = view.vh > view.vw ? top + 12 : top + Math.max(0, (view.vh - top - bottom - H * view.scale) / 2);
-    hintEl.style.top = Math.round(view.oy + H * view.scale + 12) + 'px';
+    view.oy = portrait ? top + Math.max(0, (view.vh - top - bottom - H * view.scale) / 2)
+                       : top + Math.max(0, (view.vh - top - bottom - H * view.scale) / 2);
+    var hintTop = Math.min(view.oy + H * view.scale + 10, view.vh - 44);
+    hintEl.style.top = Math.round(hintTop) + 'px';
     hintEl.style.bottom = 'auto';
   }
   window.addEventListener('resize', resize); resize();
@@ -514,6 +548,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (e.key === 'Escape' && fsElement()) return; // Esc esce dal fullscreen, niente pausa
       if (panelOpen && paused) { hidePanel(); e.preventDefault(); return; }
       if (playing && !panelOpen) { pauseGame(); e.preventDefault(); }
       return;
@@ -553,6 +588,55 @@
   var soundBtn = document.getElementById('btn-sound');
   function syncSound() { soundBtn.setAttribute('aria-pressed', String(!muted)); soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); }
   soundBtn.addEventListener('click', function (e) { e.currentTarget.blur(); muted = !muted; store('muted', muted ? '1' : '0'); syncSound(); if (!muted) sClick(); });
+  /* fullscreen: pulsante rosso dentro il gioco, anche in menu.
+     Safari iPhone non ha il fullscreen degli elementi: nascosto.
+     Se la richiesta viene rifiutata si nasconde. */
+  var btnFs = document.getElementById('btn-fullscreen');
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  btnFs.addEventListener('click', function (e) {
+    e.currentTarget.blur(); sClick();
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { btnFs.classList.add('hidden'); });
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
+  for (var bi = 0; bi < 3; bi++) {
+    [btnFs, btnPause, soundBtn][bi].addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  }
+
+  /* connessione mini basso-sinistra, solo online: ms se il collegamento
+     diretto li misura, altrimenti "relay" (a turni non serve di più) */
+  setInterval(function () {
+    if (mode !== 'online' || !room || !playing) { pingEl.classList.add('hidden'); return; }
+    pingEl.classList.remove('hidden');
+    if (room.netStats) {
+      room.netStats().then(function (st) {
+        if (mode !== 'online' || !room) return;
+        if (st && st.rtt != null) {
+          pingMs.textContent = st.rtt + ' ms';
+          pingEl.className = st.rtt <= 100 ? '' : st.rtt <= 200 ? 'warn' : 'bad';
+        } else {
+          pingMs.textContent = 'relay';
+          pingEl.className = 'warn';
+        }
+      }).catch(function () {});
+    }
+  }, 2000);
+
   syncSound(); updateRecord();
 
   document.addEventListener('visibilitychange', function () {
@@ -664,26 +748,41 @@
   function draw() {
     var pal = PAL[theme] || PAL.dark;
     ctx.clearRect(0, 0, view.vw, view.vh);
+    /* scena a tutto schermo: cielo, colline e prato riempiono anche
+       fuori dal campo di gioco, niente bande vuote ai lati */
+    var groundY = view.oy + GROUND * view.scale;
+    var skyFull = ctx.createLinearGradient(0, 0, 0, Math.max(groundY, 1));
+    skyFull.addColorStop(0, pal.sky1); skyFull.addColorStop(1, pal.sky2);
+    ctx.fillStyle = skyFull; ctx.fillRect(0, 0, view.vw, view.vh);
+    ctx.fillStyle = pal.hill;
+    ctx.beginPath(); ctx.moveTo(0, groundY);
+    ctx.quadraticCurveTo(view.vw * 0.2, groundY - 130 * view.scale, view.vw * 0.42, groundY);
+    ctx.quadraticCurveTo(view.vw * 0.62, groundY - 112 * view.scale, view.vw * 0.8, groundY);
+    ctx.quadraticCurveTo(view.vw * 0.92, groundY - 84 * view.scale, view.vw, groundY);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.ground; ctx.fillRect(0, groundY, view.vw, view.vh - groundY);
+    ctx.fillStyle = pal.ground2; ctx.fillRect(0, groundY, view.vw, Math.max(3, 6 * view.scale));
+    /* ciuffi d'erba nel prato in primo piano */
+    ctx.strokeStyle = pal.ground2; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (var gi = 0; gi < 42; gi++) {
+      var gx = ((gi * 173) % 997) / 997 * view.vw;
+      var gy = groundY + 14 + ((gi * 89) % 211) / 211 * Math.max(0, view.vh - groundY - 20);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 8);
+      ctx.moveTo(gx + 4, gy); ctx.lineTo(gx + 5, gy - 10);
+      ctx.moveTo(gx + 8, gy); ctx.lineTo(gx + 12, gy - 7);
+      ctx.stroke();
+    }
     ctx.save();
     ctx.translate(view.ox, view.oy); ctx.scale(view.scale, view.scale);
-    rr(0, 0, W, H, 18); ctx.clip();
-    var sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, pal.sky1); sky.addColorStop(1, pal.sky2);
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     // sun / moon + hills
     ctx.fillStyle = theme === 'dark' ? '#f4ecdf' : '#ffd970';
     ctx.beginPath(); ctx.arc(852, 74, 30, 0, Math.PI * 2); ctx.fill();
-    if (theme === 'dark') { ctx.fillStyle = pal.sky1; ctx.beginPath(); ctx.arc(866, 64, 26, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = pal.hill;
-    ctx.beginPath(); ctx.moveTo(0, GROUND);
-    ctx.quadraticCurveTo(180, 330, 380, GROUND); ctx.quadraticCurveTo(560, 350, 740, GROUND);
-    ctx.quadraticCurveTo(870, 380, W, GROUND); ctx.closePath(); ctx.fill();
+    if (theme === 'dark') { ctx.fillStyle = '#16303f'; ctx.beginPath(); ctx.arc(866, 64, 26, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = pal.hill2;
     ctx.beginPath(); ctx.moveTo(0, GROUND);
     ctx.quadraticCurveTo(300, 392, 520, GROUND); ctx.quadraticCurveTo(760, 402, W, GROUND);
     ctx.closePath(); ctx.fill();
-    ctx.fillStyle = pal.ground; ctx.fillRect(0, GROUND, W, H - GROUND);
-    ctx.fillStyle = pal.ground2; ctx.fillRect(0, GROUND, W, 6);
     ctx.strokeStyle = pal.line; ctx.lineWidth = 3; ctx.setLineDash([10, 12]);
     ctx.beginPath(); ctx.moveTo(CX, 96); ctx.lineTo(CX, GROUND); ctx.stroke(); ctx.setLineDash([]);
     // wind flag
@@ -717,10 +816,10 @@
         }
         ctx.globalAlpha = 1;
         // power meter
-        var mx = BOW_X[S.turn], my = BOW_Y + 84;
-        ctx.fillStyle = 'rgba(22,22,34,.35)'; rr(mx - 46, my, 92, 12, 6); ctx.fill();
+        var mx = BOW_X[S.turn], my = BOW_Y - 96;
+        ctx.fillStyle = 'rgba(22,22,34,.35)'; rr(mx - 46, my, 92, 12, 3); ctx.fill();
         ctx.fillStyle = aim.power > 0.85 ? '#ef5b3a' : pal.gold;
-        rr(mx - 46, my, 92 * clamp(aim.power, 0, 1), 12, 6); ctx.fill();
+        rr(mx - 46, my, 92 * clamp(aim.power, 0, 1), 12, 3); ctx.fill();
       }
       // arrow in flight
       if (anim) {
@@ -742,15 +841,11 @@
     if (banner && performance.now() < banner.until && playing) {
       ctx.font = '800 40px system-ui,sans-serif';
       var tw = ctx.measureText(banner.text).width;
-      ctx.fillStyle = pal.banner; rr(CX - tw / 2 - 24, 34, tw + 48, 58, 16); ctx.fill();
+      ctx.fillStyle = pal.banner; rr(CX - tw / 2 - 24, 34, tw + 48, 58, 9); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(banner.text, CX, 64);
     }
     ctx.restore();
-    // field border
-    ctx.strokeStyle = theme === 'dark' ? 'rgba(255,255,255,.14)' : 'rgba(22,22,34,.14)';
-    ctx.lineWidth = 1.5;
-    rr(view.ox, view.oy, W * view.scale, H * view.scale, 18); ctx.stroke();
   }
 
   /* ---------- main loop ---------- */
@@ -773,7 +868,7 @@
             var pos = targetPos(tg, displayPhase);
             for (var q = 0; q < 12; q++) {
               var a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 150;
-              particles.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, r: 3 + Math.random() * 3, life: 0.7, col: tg.gold ? '#f2c14e' : '#a78bfa' });
+              particles.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, r: 3 + Math.random() * 3, life: 0.7, col: tg.gold ? '#f2c14e' : '#ff6b5e' });
             }
           }
           anim.shownHits++;
