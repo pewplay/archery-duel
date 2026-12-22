@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Archery Duel",
-  "description": "Take turns shooting arrows at rings, crosses and diamonds. Play free online against a friend or the computer — one arrow can pierce several targets.",
-  "about": "Archery Duel is a turn-based bow-and-arrow contest for two archers, teal on the left and red on the right. Every round a new formation of targets appears between you: a ring, a cross, a diamond, three columns or two arcs, with a golden target in the middle worth double. The formation shifts a little after every arrow, and the wind changes each round, so no two shots are quite the same.\n\nYou and your rival shoot in turns, three arrows each per round. An arrow keeps flying after it hits, so a well-aimed shot along a line can pierce several targets at once and score a handful of points. The score sits big at the top centre with the arrows each archer has left, the round and the wind; the mode is at the top left. The round is scored when both archers are out of arrows, and the first to reach 30 points at the end of a round wins the match.\n\nPlay against the computer on Easy, Normal or Hard, share the device with a friend in 2 players mode, or play online with a code or a quick match — online, a small connection readout sits at the bottom left. The red button at the top right switches fullscreen on and off from inside the game, in the menu too, so you can always get back out. Your wins and losses against the computer are kept between sessions.",
-  "howToPlay": "Drag back from anywhere and release to shoot in the opposite direction, like a slingshot — the dotted line shows the start of the flight and the bar above the bow shows the power. Archers take turns with three arrows each per round; every target hit scores a point and the golden one scores two. Watch the wind flag and the wind reading in the scoreboard at the top centre, and line shots up through several targets. First to 30 points at the end of a round wins.",
+  "seoTitle": "Archery Duel: 2 Player Bow and Arrow Game Online",
+  "description": "Archery Duel is a free online bow and arrow game: take turns against a friend or the computer, and pierce several targets with one shot.",
+  "about": "Archery Duel is a turn-based bow-and-arrow contest for two archers, teal on the left and red on the right. Every round a new formation of targets appears between you: a ring, a cross, a diamond, three columns or two arcs, with a golden target in the middle worth double. The formation shifts a little after every arrow, and the wind changes each round, so no two shots are quite the same.\n\nYou and your rival shoot in turns, three arrows each per round. An arrow keeps flying after it hits, so a well-aimed shot along a line can pierce several targets at once and score a handful of points. The score sits big at the top centre with the arrows each archer has left, the round and the wind; the mode is at the top left. The round is scored when both archers are out of arrows, and the first to reach 30 points at the end of a round wins the match.\n\nPlay against the computer on Easy, Normal or Hard, share the device with a friend in 2 players mode, or play online with a code or a quick match — online, a small connection readout sits at the bottom left. Your wins and losses against the computer are kept between sessions.",
+  "howToPlay": "Archery Duel is a turn-based contest where you try to reach 30 points before your rival. Drag back from anywhere and release to shoot in the opposite direction, like a slingshot. The dotted line shows the start of the flight and the bar above the bow shows your power. Archers take turns, with three arrows each per round.\n\nEvery target hit scores one point and the golden target scores two. An arrow keeps flying after a hit, so one shot can pierce several targets. The formation shifts after every arrow and the wind changes each round, so check the wind reading before shooting. The first archer to have 30 points at the end of a round wins. Play against the computer on Easy, Normal or Hard, with a friend on one device, or online.",
   "controls": [
     {
       "input": "Mouse drag and release",
@@ -31,10 +32,17 @@
     "The golden target in the middle is worth two points, so bend your shot through it when you can.",
     "Check the wind before every shot — a strong side wind bends long, high arrows the most.",
     "The formation shifts after each arrow, so a line that worked for your rival may not work for you.",
-    "Online, the small readout at the bottom left shows your connection: milliseconds on a direct link, or relay.",
-    "On a phone, tap the red button top right for fullscreen; tap it again to come back out."
+    "Online, the small readout at the bottom left shows your connection: milliseconds on a direct link, or relay."
   ],
   "faq": [
+    {
+      "question": "How do you win at Archery Duel?",
+      "answer": "Be the first to reach 30 points at the end of a round. Targets are worth one point and the golden one two, so aim for lines of targets that a single arrow can pierce together."
+    },
+    {
+      "question": "Can you play Archery Duel against the computer?",
+      "answer": "Yes. You can face the computer on Easy, Normal or Hard, and your wins and losses against it are kept between sessions. Two-player and online modes are also available."
+    },
     {
       "answer": "Yes, Archery Duel is completely free and runs directly in your browser with nothing to install.",
       "question": "Is Archery Duel free to play?"
@@ -48,7 +56,7 @@
       "question": "Can two people play on the same device?"
     },
     {
-      "answer": "Yes, you aim by dragging with your finger and releasing — no extra buttons. The field fills the screen in both orientations, and it is biggest in landscape. The red button at the top right switches fullscreen on and off.",
+      "answer": "Yes, you aim by dragging with your finger and releasing, with no extra buttons. The field fills the screen in both orientations, and it is biggest in landscape.",
       "question": "Does it work on phones and tablets?"
     },
     {
